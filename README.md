@@ -12,7 +12,7 @@ Nếu bật GitHub Pages cho repo này (Settings, Pages, nhánh `main`, thư m�
 
 Xem `BRIEF.md` (mục Controls). Tóm tắt: chuột hoặc phím mũi tên để đặt đồ, Q/E xoay góc nhìn, R xoay đồ, Z hoàn tác, Tab đổi tầng, Enter nộp nhà, T vào tham quan (WASD đi, chuột nhìn, E dùng, F cầm).
 
-Chưa có điều khiển cảm ứng nên chưa chơi được trên điện thoại.
+Chơi được trên điện thoại và máy tính bảng (xoay ngang): nút trên màn hình, chạm để đặt, hai ngón để dịch và phóng to, cần điều khiển khi tham quan.
 
 ## Chỉnh số liệu
 

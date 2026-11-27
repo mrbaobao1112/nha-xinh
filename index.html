@@ -5,12 +5,24 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Nhà Xinh</title>
 <style>
   html, body { margin: 0; height: 100%; background: #1d1a1f; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
   canvas { display: block; margin: 0 auto; }
+  html, body, canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  /* the buttons of a phone or tablet: they sit over the canvas and press the keys the game already knows */
+  #tc { position: fixed; z-index: 5; pointer-events: none; display: none; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  body.touch #tc { display: block; }
+  #tc .tb { position: absolute; pointer-events: auto; box-sizing: border-box; min-width: 44px; height: 42px; padding: 0 8px; display: flex; align-items: center; justify-content: center; text-align: center;
+    border: 2px solid rgba(120,90,80,0.45); border-radius: 12px; background: rgba(255,248,238,0.88); color: #3c2d32; font-weight: 700; font-size: 12px; line-height: 1.05; }
+  #tc .tb.big { width: 68px; height: 68px; border-radius: 18px; font-size: 15px; }
+  #tc .tb.wide { padding: 0 16px; height: 46px; font-size: 15px; }
+  #tc .tb.prs, #tc .tb.act { background: #fff4d6; border-color: #e0a93a; }
+  #tc .joy { position: absolute; pointer-events: auto; left: 18px; bottom: 18px; width: 124px; height: 124px; border-radius: 32px; background: rgba(255,248,238,0.4); border: 2px solid rgba(120,90,80,0.4); }
+  #tc .joy i { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 14px; background: rgba(255,248,238,0.92); border: 2px solid rgba(120,90,80,0.6); }
+  #rot { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #1d1a1f; color: #fff4d6; font: 700 20px "Segoe UI", Arial, sans-serif; }
 </style>
 </head>
 <body>
@@ -39,6 +51,12 @@ const CONTROLS = [
 ];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap';
+let TOUCH = params.get('touch') === '1' || (params.get('touch') !== '0' && matchMedia('(pointer: coarse)').matches); // a phone or a tablet: buttons on the screen (?touch=1 forces them)
+let lastType = 'mouse';          // the kind of pointer that pressed last
+const JOY = { x: 0, y: 0 };      // the walking stick on the screen, -1 to 1
+const tk = s => !TOUCH ? s : String(s).replace('(bấm B)', '(nút Bản vẽ)').replace('bấm G, hoặc T để vào nhà sơn', 'chọn Sơn, hoặc nút Tham quan để vào nhà sơn').replace(/ \(phím \d\)/g, '')
+  .replace('Bấm V hoặc Enter để xem nhà hoàn thành.', 'Bấm nút Xem nhà để xem nhà hoàn thành.').replace('Mũi tên hoặc click để đi · T hoặc V để ra ngoài · đồng hồ đang dừng', 'Chạm để đi · nút Tham quan để ra ngoài · đồng hồ đang dừng'); // key names in words become button names
+const TOUCH_CONTROLS = ['Chạm vào ô để đặt · giữ và kéo để xây dài', 'Hai ngón: kéo để dịch khung, chụm để phóng to', 'Nút bên trái: xoay, hoàn tác, bản vẽ, nộp nhà'];
 let seed;
 function rng() { // mulberry32; every gameplay random call reads this, never Math.random
   seed = (seed + 0x6D2B79F5) | 0;
@@ -59,12 +77,13 @@ function fit() {
   canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
   canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
   canvas.style.imageRendering = PIXEL ? 'pixelated' : 'auto';
+  if (window.__tcPlace) window.__tcPlace();
   ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
 }
 addEventListener('resize', fit); fit();
 function text(s, x, y, size, c, align = 'center', weight = '500') {
   ctx.fillStyle = c; ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align;
-  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+  ctx.textBaseline = 'middle'; ctx.fillText(tk(s), x, y);
 }
 
 // ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
@@ -1091,12 +1110,12 @@ function tourUpdate(dt) {
   }
   t.eye += (EYE - t.eye) * Math.min(1, dt * 6);
   tourTargets(t);
-  const fwd = (down.has('KeyW') || down.has('ArrowUp') ? 1 : 0) - (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0);
-  const str = (down.has('KeyD') ? 1 : 0) - (down.has('KeyA') ? 1 : 0);
+  const fwd = clamp((down.has('KeyW') || down.has('ArrowUp') ? 1 : 0) - (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0) + JOY.y, -1, 1);
+  const str = clamp((down.has('KeyD') ? 1 : 0) - (down.has('KeyA') ? 1 : 0) + JOY.x, -1, 1);
   if (!fwd && !str) { t.moving = false; return; }
   const sy = Math.sin(t.yaw), cy = Math.cos(t.yaw);
   let vx = -sy * fwd + cy * str, vz = -cy * fwd - sy * str; const len = Math.hypot(vx, vz); vx /= len; vz /= len;
-  const sp = (down.has('ShiftLeft') || down.has('ShiftRight') ? 4 : 2.4) * dt; let nx = t.x + vx * sp, nz = t.z + vz * sp;
+  const sp = (down.has('ShiftLeft') || down.has('ShiftRight') ? 4 : 2.4) * dt * Math.min(1, Math.hypot(fwd, str)); let nx = t.x + vx * sp, nz = t.z + vz * sp;
   for (const st of FP.stairs) { // the open end of the stairs you can use from this floor draws you towards its middle line
     const ox = t.lv ? st.fx : -st.fx, oz = t.lv ? st.fz : -st.fz, dx = t.x - (st.px + ox), dz = t.z - (st.pz + oz);
     const along = dx * ox + dz * oz, lat = dx * -oz + dz * ox;
@@ -1139,15 +1158,16 @@ function drawTour(s) {
   }
   if (!rest && t.held) lines.push({ msg: 'F: đặt ' + HOLD_NAME[t.held.t] + ' xuống trước mặt' });
   else if (!rest && t.aim) lines.push({ msg: 'F: cầm ' + HOLD_NAME[t.aim.t] });
+  if (TOUCH) lines.forEach(l => { l.msg = l.msg.replace(/^([EFC]): /, (m, k) => ({ E: 'Dùng', F: 'Cầm', C: 'Màu' })[k] + ': '); });
   lines.forEach((l, k) => {
     ctx.font = `700 17px ${FONT}`; const w = ctx.measureText(l.msg).width + 36 + (l.sw ? 26 : 0), y = H / 2 + 32 + k * 42;
     panel(W / 2 - w / 2, y, w, 36, 18); text(l.msg, W / 2 + (l.sw ? 13 : 0), y + 18, 17, COL.ink, 'center', '700');
     if (l.sw) { ctx.fillStyle = l.sw; rr(W / 2 - w / 2 + 12, y + 9, 18, 18, 4); ctx.fill(); ctx.strokeStyle = 'rgba(60,45,35,0.4)'; ctx.lineWidth = 1.5; ctx.stroke(); }
   });
   if (s.msgT > 0) toastBox(s.msg, 560);
-  panel(W / 2 - 440, 640, 880, 66, 18);
+  panel(W / 2 - (TOUCH ? 250 : 440), 640, TOUCH ? 500 : 880, 66, 18);
   text('Bạn đang tham quan nhà', W / 2, 662, 21, COL.ink, 'center', '700');
-  text('WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · T/Esc ra', W / 2, 688, 15, COL.soft);
+  text(TOUCH ? 'Cần bên trái để đi · kéo màn hình để nhìn quanh' : 'WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · T/Esc ra', W / 2, 688, 15, COL.soft);
 }
 
 // ---- Game state ---------------------------------------------------------------------------
@@ -1163,7 +1183,7 @@ function reset(mode = 'orders') {
   state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, hold: {}, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false };
   startOrder(0); scene = 'title';
 }
-function toast(m) { state.msg = m; state.msgT = 2.2; }
+function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
 const spentAll = s => spent(s.b) + spent(s.b2);
 function afford(delta) { return state.mode === 'free' || spentAll(state) + delta <= state.budget; }
 function placeAt(x, y) {
@@ -1335,8 +1355,123 @@ addEventListener('pointerdown', e => {
 });
 addEventListener('click', e => { if (clock.now() - mouse.lastDown < 0.6) return; pressAt(e, false); }); // a bare click (no press seen) counts as a tap
 addEventListener('pointerup', () => { mouse.down = false; });
-addEventListener('contextmenu', e => { e.preventDefault(); mouse.rotate = e.shiftKey ? -1 : 1; }); // right click turns one way, with Shift the other
+addEventListener('contextmenu', e => { e.preventDefault(); if (lastType === 'touch') return; mouse.rotate = e.shiftKey ? -1 : 1; }); // right click turns one way, with Shift the other
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (scene === 'play') state.zoom = clamp(state.zoom - Math.sign(e.deltaY) * 0.08, 0.45, 1.6); }, { passive: false });
+
+// ---- Touch: buttons over the canvas press the keys the game already knows; fingers look, pinch and place ----
+const tcRoot = document.createElement('div'); tcRoot.id = 'tc'; document.body.appendChild(tcRoot);
+const tcRot = document.createElement('div'); tcRot.id = 'rot'; tcRot.textContent = 'Xoay ngang điện thoại để chơi Nhà Xinh'; document.body.appendChild(tcRot);
+window.__tcPlace = () => { const r = canvas.getBoundingClientRect(); Object.assign(tcRoot.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
+['pointermove', 'click', 'contextmenu'].forEach(ev => tcRoot.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }));
+const tcBtns = []; let tcRun = false;
+function tcAdd(o) { // o: c contexts, l label (text or function), k key, pos css, toggle, fn, cls, show
+  const el = document.createElement('div'); el.className = 'tb' + (o.cls ? ' ' + o.cls : ''); el.style.cssText = o.pos; el.style.display = 'none'; if (typeof o.l === 'string') el.textContent = o.l; tcRoot.appendChild(el);
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); startAudio(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* no capture */ }
+    el.classList.add('prs');
+    if (o.fn) o.fn(); else if (o.toggle) { if (down.has(o.k)) { down.delete(o.k); tcRun = false; } else { down.add(o.k); tcRun = true; } } else { hit.add(o.k); down.add(o.k); }
+  });
+  const up = e => { e.stopPropagation(); el.classList.remove('prs'); if (!o.toggle && !o.fn) down.delete(o.k); startAudio(); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  tcBtns.push({ ...o, el, on: false, t: null });
+}
+const col = (x, i) => `left:${x}px;top:calc(25% + ${i * 47}px)`;
+// the title
+[['Nhận đơn 1', 'Enter'], ['Đơn 2', 'Digit2'], ['Đơn 3', 'Digit3'], ['Đơn 4', 'Digit4'], ['Xây tự do', 'KeyF']].forEach(([l, k], i) =>
+  tcAdd({ c: 'title', l, k, cls: 'wide', pos: `left:calc(50% - 330px + ${i * 134}px);width:126px;bottom:10px` }));
+tcAdd({ c: 'title', l: 'Toàn màn hình', cls: 'wide', pos: 'right:10px;top:10px;height:40px;font-size:13px', fn: () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* no lock */ } }).catch(() => {}); } catch (e) { /* no fullscreen here */ } },
+  show: () => !!document.documentElement.requestFullscreen });
+// building: view and undo on the left, the house on the second column
+[['Nhìn trái', 'KeyQ'], ['Nhìn phải', 'KeyE'], ['Xoay đồ', 'KeyR'], ['Hoàn tác', 'KeyZ']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(8, i) + ';width:68px' }));
+[['Bản vẽ', 'KeyB'], ['Xem nhà', 'KeyV'], ['Tham quan', 'KeyT'], ['Nộp nhà', 'Enter']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(82, i) + ';width:68px', show: () => k !== 'Enter' || state.mode === 'orders' }));
+tcAdd({ c: 'build', l: 'Dừng', k: 'KeyP', pos: 'left:calc(70.5% - 22px);top:12px;width:44px;height:40px' });
+// the tour: walking stick, then jump, use, carry, run and the way out
+tcAdd({ c: 'tour', l: 'Nhảy', k: 'Space', cls: 'big', pos: 'right:16px;bottom:18px' });
+tcAdd({ c: 'tour', l: 'Dùng', k: 'KeyE', cls: 'big', pos: 'right:94px;bottom:18px' });
+tcAdd({ c: 'tour', l: 'Cầm / đặt', k: 'KeyF', cls: 'big', pos: 'right:16px;bottom:96px' });
+tcAdd({ c: 'tour', l: 'Chạy', k: 'ShiftLeft', toggle: true, cls: 'big', pos: 'right:94px;bottom:96px' });
+tcAdd({ c: 'tour', l: 'Thoát', k: 'KeyT', pos: 'right:10px;top:10px;width:60px' });
+tcAdd({ c: 'tour', l: 'Màu sơn', k: 'KeyC', pos: 'right:78px;top:10px;width:66px' });
+tcAdd({ c: 'tour', l: 'Dừng', k: 'KeyP', pos: 'right:152px;top:10px;width:52px' });
+// pause, review, results
+tcAdd({ c: 'pause', l: 'Tiếp tục', k: 'KeyP', cls: 'wide', pos: 'left:calc(50% - 232px);top:58%;width:140px' });
+tcAdd({ c: 'pause', l: 'Màn hình chính', k: 'KeyT', cls: 'wide', pos: 'left:calc(50% - 78px);top:58%;width:156px' });
+tcAdd({ c: 'pause', l: 'Bật / tắt tiếng', k: 'KeyM', cls: 'wide', pos: 'left:calc(50% + 92px);top:58%;width:140px' });
+tcAdd({ c: 'review', l: () => { const g = state.review; return g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Nhận đơn tiếp theo' : 'Xem kết quả') : 'Làm lại đơn này'; }, k: 'Enter', cls: 'wide', pos: 'left:calc(50% - 110px);width:220px;bottom:8px', show: () => state.rt > 1.2 });
+tcAdd({ c: 'results', l: 'Chơi lại', k: 'Enter', cls: 'wide', pos: 'left:calc(50% - 170px);width:160px;bottom:30px' });
+tcAdd({ c: 'results', l: 'Màn hình chính', k: 'KeyT', cls: 'wide', pos: 'left:calc(50% + 10px);width:160px;bottom:30px' });
+// the walking stick
+const joy = document.createElement('div'); joy.className = 'joy'; joy.style.display = 'none'; joy.innerHTML = '<i></i>'; tcRoot.appendChild(joy);
+const knob = joy.firstChild; let joyId = null;
+function joyMove(e) {
+  const r = joy.getBoundingClientRect(), R = r.width / 2 - 8, dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy), k = d > R ? R / d : 1, x = dx * k / R, y = dy * k / R;
+  JOY.x = Math.abs(x) < 0.12 ? 0 : x; JOY.y = Math.abs(y) < 0.12 ? 0 : -y; knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+}
+joy.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); startAudio(); joyId = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (err) { /* no capture */ } joyMove(e); });
+joy.addEventListener('pointermove', e => { e.stopPropagation(); if (e.pointerId === joyId) joyMove(e); });
+const joyEnd = e => { e.stopPropagation(); if (e.pointerId !== joyId) return; joyId = null; JOY.x = JOY.y = 0; knob.style.transform = ''; };
+joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+
+function tcCtx() { return scene === 'play' ? (state.tour ? 'tour' : 'build') : scene; }
+function touchSync() { // which buttons are on screen for what the game is showing now
+  const c = tcCtx();
+  for (const b of tcBtns) {
+    const on = b.c === c && (!b.show || b.show());
+    if (on !== b.on) { b.el.style.display = on ? '' : 'none'; b.on = on; }
+    if (on && typeof b.l === 'function') { const t = b.l(); if (t !== b.t) { b.t = t; b.el.textContent = t; } }
+    if (b.toggle) b.el.classList.toggle('act', down.has(b.k));
+  }
+  const j = c === 'tour'; if (joy.style.display !== (j ? '' : 'none')) { joy.style.display = j ? '' : 'none'; if (!j) { JOY.x = JOY.y = 0; knob.style.transform = ''; } }
+  if (c !== 'tour' && tcRun) { tcRun = false; down.delete('ShiftLeft'); } // running ends with the tour
+  tcRot.style.display = innerHeight > innerWidth ? 'flex' : 'none';
+}
+function tcSet(on) { TOUCH = on; document.body.classList.toggle('touch', on); window.__tcPlace(); if (on) touchSync(); }
+addEventListener('resize', () => { if (TOUCH) touchSync(); });
+tcSet(TOUCH);
+
+// fingers on the map: one taps or drags to build, two pinch and slide the view, in the tour one looks around
+const tps = new Map(); let pend = null, gz = null;
+const tcGest = () => { const a = [...tps.values()].slice(0, 2); return { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1, x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; };
+addEventListener('pointerdown', e => {
+  lastType = e.pointerType === 'touch' ? 'touch' : 'mouse';
+  if (e.pointerType !== 'touch') return;
+  if (!TOUCH) tcSet(true);
+  if (tcRoot.contains(e.target)) return;
+  e.stopPropagation(); startAudio();
+  if (scene !== 'play') return;
+  tps.set(e.pointerId, { x: e.clientX, y: e.clientY, dead: false });
+  if (state.tour) return;
+  if (tps.size >= 2) { pend = null; mouse.down = false; for (const p of tps.values()) p.dead = true; gz = tcGest(); return; }
+  pend = { id: e.pointerId, x: e.clientX, y: e.clientY, t: clock.now() }; mouse.lastDown = clock.now();
+}, true);
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'touch' || tcRoot.contains(e.target)) return;
+  e.stopPropagation();
+  const p = tps.get(e.pointerId); if (!p || scene !== 'play') return;
+  const s = state, dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (s.tour) { s.tour.yaw -= dx * 0.006; s.tour.pitch = clamp(s.tour.pitch - dy * 0.006, -1.2, 1.2); return; }
+  if (gz && tps.size >= 2) {
+    const g = tcGest(), k = W / canvas.getBoundingClientRect().width;
+    s.zoom = clamp(s.zoom * g.d / gz.d, 0.45, 1.6); s.panX = clamp(s.panX + (g.x - gz.x) * k, -500, 500); s.panY = clamp(s.panY + (g.y - gz.y) * k, -400, 400); gz = g; return;
+  }
+  if (p.dead) return;
+  if (pend && pend.id === e.pointerId) { // a drag (or a long press) starts the stroke where the finger first touched
+    if (Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 8 || clock.now() - pend.t > 0.2) { pressAt({ clientX: pend.x, clientY: pend.y }, true); pend = null; mousePos(e); mouse.moved = true; }
+    return;
+  }
+  if (mouse.down) { mousePos(e); mouse.moved = true; }
+}, true);
+function touchEnd(e) {
+  if (e.pointerType !== 'touch' || tcRoot.contains(e.target)) return;
+  e.stopPropagation();
+  const p = tps.get(e.pointerId); tps.delete(e.pointerId);
+  if (scene !== 'play' || !p) return;
+  if (pend && pend.id === e.pointerId) { if (e.type === 'pointerup') pressAt({ clientX: pend.x, clientY: pend.y }, true); pend = null; } // a tap
+  if (tps.size < 2) gz = null;
+  if (!tps.size) mouse.down = false;
+}
+addEventListener('pointerup', touchEnd, true); addEventListener('pointercancel', touchEnd, true);
+addEventListener('click', e => { if (lastType === 'touch') e.stopPropagation(); }, true); // the tap was handled on release
 
 // ---- HUD -----------------------------------------------------------------------------------
 function toastBox(msg, y) { // a short notice that is as wide as its words
@@ -1348,11 +1483,11 @@ function hud() {
   panel(16, 12, 300, 122);
   if (free) {
     text('Xây tự do', 30, 34, 20, COL.ink, 'left', '700');
-    wrap('Không giới hạn ngân sách và thời gian. Bấm V hoặc Enter để xem nhà hoàn thành.', 272, 16).forEach((l, i) => text(l, 30, 62 + i * 21, 16, COL.soft, 'left'));
+    wrap(tk('Không giới hạn ngân sách và thời gian. Bấm V hoặc Enter để xem nhà hoàn thành.'), 272, 16).forEach((l, i) => text(l, 30, 62 + i * 21, 16, COL.soft, 'left'));
   } else {
     const o = ORDERS[s.order];
     text(`Đơn ${s.order + 1}/${ORDERS.length} · ${o.name}`, 30, 34, 18, COL.ink, 'left', '700');
-    wrap('"' + o.say + '"', 272, 15).slice(0, 4).forEach((l, i) => text(l, 30, 60 + i * 20, 15, COL.soft, 'left'));
+    wrap(tk('"' + o.say + '"'), 272, 15).slice(0, 4).forEach((l, i) => text(l, 30, 60 + i * 20, 15, COL.soft, 'left'));
   }
   if (!free) {
     const left = s.budget - spentAll(s), lowB = left < s.budget * 0.1, lowT = s.timeLeft < tune.low_time;
@@ -1377,7 +1512,7 @@ function hud() {
       if (s.lvl === l) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; ctx.stroke(); }
       text('Tầng ' + (l + 1), x + 48, 97, 16, COL.ink, 'center', '700');
     });
-    text('Tab', W / 2 + 118, 97, 13, COL.soft, 'left', '700');
+    if (!TOUCH) text('Tab', W / 2 + 118, 97, 13, COL.soft, 'left', '700');
   }
   if (s.walk) { // a visitor is inside: the palette gives way to a short guide
     panel(W / 2 - 340, 636, 680, 68, 18);
@@ -1394,7 +1529,7 @@ function hud() {
     if (sel) { rr(x, PAL.y, PAL.w, PAL.h, 12); ctx.strokeStyle = COL.gold; ctx.lineWidth = 4; ctx.stroke(); }
     drawIcon(t, x + PAL.w / 2, PAL.y + 28);
     text(isMore ? 'Đồ khác' : t === 'erase' ? 'Xoá' : PIECE[t].name, x + PAL.w / 2, PAL.y + 62, 15, COL.ink, 'center', '600');
-    if (!isMore) { text(KEYOF[t], x + 12, PAL.y + 14, 13, COL.soft, 'left', '700'); if (t !== 'erase') text(money(unit(t)), x + PAL.w - 8, PAL.y + 14, 13, COL.soft, 'right', '600'); }
+    if (!isMore) { if (!TOUCH) text(KEYOF[t], x + 12, PAL.y + 14, 13, COL.soft, 'left', '700'); if (t !== 'erase') text(money(unit(t)), x + PAL.w - 8, PAL.y + 14, 13, COL.soft, 'right', '600'); }
   });
   if (s.moreOpen) {
     panel(MORE.x, MORE.y, MORE.w, MORE.h, 14);
@@ -1406,7 +1541,7 @@ function hud() {
   }
   if (s.tool === 'paint') drawPicker(s);
   if (s.msgT > 0) toastBox(s.msg, 566);
-  text('Q / E xoay · WASD dịch khung · R xoay đồ dưới con trỏ (Shift+R ngược) · Z hoàn tác · B bản vẽ · G sơn · V xem nhà · T tham quan · Enter nộp', W / 2, 614, 15, 'rgba(60,45,50,0.8)');
+  text(TOUCH ? 'Hai ngón: kéo để dịch khung, chụm để phóng to' : 'Q / E xoay · WASD dịch khung · R xoay đồ dưới con trỏ (Shift+R ngược) · Z hoàn tác · B bản vẽ · G sơn · V xem nhà · T tham quan · Enter nộp', W / 2, 614, TOUCH ? 19 : 15, 'rgba(60,45,50,0.8)');
 }
 
 // ---- Scenes ------------------------------------------------------------------------------
@@ -1447,9 +1582,12 @@ const scenes = {
       ctx.fillStyle = 'rgba(255,248,238,0.55)'; ctx.fillRect(0, 0, W, 150);
       text(TITLE, W / 2, 60, 76, COL.ink, 'center', '800');
       text('Dựng nhà hiện đại cho khách, trước khi hết giờ và hết tiền', W / 2, 114, 22, COL.soft);
-      panel(W / 2 - 340, 556, 680, 150);
-      CONTROLS.forEach((c, i) => text(c, W / 2, 580 + i * 24, 17, COL.ink));
-      text('Enter: nhận đơn 1  ·  2, 3, 4: nhận thẳng đơn đó  ·  F: xây tự do', W / 2, 700, 19, COL.ink, 'center', '700');
+      if (TOUCH) { panel(W / 2 - 340, 486, 680, 128); TOUCH_CONTROLS.forEach((c, i) => text(c, W / 2, 520 + i * 36, 23, COL.ink, 'center', '600')); }
+      else {
+        panel(W / 2 - 340, 556, 680, 150);
+        CONTROLS.forEach((c, i) => text(c, W / 2, 580 + i * 24, 17, COL.ink));
+        text('Enter: nhận đơn 1  ·  2, 3, 4: nhận thẳng đơn đó  ·  F: xây tự do', W / 2, 700, 19, COL.ink, 'center', '700');
+      }
     },
   },
   play: {
@@ -1562,7 +1700,7 @@ const scenes = {
     draw() {
       scenes.play.draw(); ctx.fillStyle = 'rgba(40,30,40,0.5)'; ctx.fillRect(0, 0, W, H);
       text('Tạm dừng', W / 2, H / 2 - 30, 54, '#fff', 'center', '800');
-      text('P: tiếp tục  ·  T: về màn hình chính  ·  M: tắt tiếng', W / 2, H / 2 + 30, 22, '#fff');
+      if (!TOUCH) text('P: tiếp tục  ·  T: về màn hình chính  ·  M: tắt tiếng', W / 2, H / 2 + 30, 22, '#fff');
     },
   },
   review: {
@@ -1601,7 +1739,7 @@ const scenes = {
       const say = g.stars === 3 ? 'Tuyệt vời! Đúng ý em luôn, lại còn tiết kiệm.' : g.stars === 2 ? 'Nhà đẹp, đủ yêu cầu. Lần sau tiết kiệm hơn nhé.' :
         g.stars === 1 ? 'Tạm được, nhưng còn thiếu vài thứ em cần.' : 'Chưa được rồi, làm lại giúp em nhé.';
       if (s.rt > 1.6) { text(say, W / 2, 578, 21, COL.ink, 'center', '700'); text(budgetLine, W / 2, 606, 17, COL.soft); }
-      if (s.rt > 1.2) text(g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Enter: nhận đơn tiếp theo' : 'Enter: xem kết quả') : 'Enter: làm lại đơn này', W / 2, 660, 22, COL.ink, 'center', '700');
+      if (s.rt > 1.2 && !TOUCH) text(g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Enter: nhận đơn tiếp theo' : 'Enter: xem kết quả') : 'Enter: làm lại đơn này', W / 2, 660, 22, COL.ink, 'center', '700');
     },
   },
   results: {
@@ -1617,7 +1755,7 @@ const scenes = {
       const done = s.score >= tune.stars_goal;
       text(`${s.score} / ${ORDERS.length * 3} sao`, W / 2, 440, 56, done ? COL.green : COL.ink, 'center', '800');
       text(done ? 'Bạn là kiến trúc sư được khách tin cậy!' : `Cần ${tune.stars_goal} sao để hoàn thành phiên. Thử lại để lấy thêm sao.`, W / 2, 500, 22, COL.ink);
-      text('Enter: chơi lại  ·  T: về màn hình chính', W / 2, 600, 22, COL.ink, 'center', '700');
+      if (!TOUCH) text('Enter: chơi lại  ·  T: về màn hình chính', W / 2, 600, 22, COL.ink, 'center', '700');
     },
   },
 };
@@ -1635,7 +1773,7 @@ function tick() {
   ALPHA = acc / STEP;
   drawFrame();
 }
-function drawFrame() { scenes[scene].draw(); }
+function drawFrame() { scenes[scene].draw(); if (TOUCH) touchSync(); }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 

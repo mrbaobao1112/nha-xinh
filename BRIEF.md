@@ -20,12 +20,13 @@ After play: "cái khoảng ô có vẻ hơi bé nhỉ . ý tôi là cái khoản
 After play: "với cả cái xoay đồ đang xoay được mỗi 1 hướng có vẻ đang không đủ"
 After play: "Cho mình hỏi ko có option bếp hay gì à" (chọn: góc bếp, phòng tắm, yêu cầu đơn hàng có bếp)
 After play: "có thể để nút R xoay luôn được ko đỡ phải cần shift R" (chọn: R xoay món đã đặt ngay)
+After play: "Bâyh cho tôi hỏi có chơi trên mobile được ko nhỉ ?" · "bâyh bạn làm tiếp cho tôi chơi được với giao diện mobile đi"
 
 **Pitch:** Bạn nhận đơn của khách, dựng nhà hiện đại trên một mảnh đất nhỏ trong thời gian và ngân sách có hạn, rồi nhìn họ chấm điểm cho căn nhà. *(inferred (strong))*
 
 **Genre:** cozy building + sandbox + management, trộn *(inferred (strong))*
 
-**Controls:** Chuột để chọn mảnh và đặt (có xem trước), kéo để xây tường, chuột phải hoặc phím Q để xoay, Z để hoàn tác, V để xem nhà, T để tham quan nhà góc nhìn thứ nhất (WASD đi, chuột nhìn quanh; E dùng: bật/tắt đèn, tivi, bếp, vòi nước và xả bồn cầu, nằm giường, ngồi sofa, sơn tường; F cầm hoặc đặt cây, đèn; Shift chạy, Space nhảy; C đổi màu sơn; B bật/tắt bản vẽ đơn hàng; WASD dịch khung nhìn khi xây, R xoay ngay món đồ đang trỏ vào (hoặc món sắp đặt nếu trỏ vào chỗ trống), Shift+R (hoặc Shift+chuột phải) xoay ngược lại, Tab đổi giữa tầng 1 và tầng 2, N công cụ Cầu thang; G công cụ Sơn khi xây, chọn màu bất kỳ). *(guessed)*
+**Controls:** Chuột để chọn mảnh và đặt (có xem trước), kéo để xây tường, chuột phải hoặc phím Q để xoay, Z để hoàn tác, V để xem nhà, T để tham quan nhà góc nhìn thứ nhất (WASD đi, chuột nhìn quanh; E dùng: bật/tắt đèn, tivi, bếp, vòi nước và xả bồn cầu, nằm giường, ngồi sofa, sơn tường; F cầm hoặc đặt cây, đèn; Shift chạy, Space nhảy; C đổi màu sơn; B bật/tắt bản vẽ đơn hàng; WASD dịch khung nhìn khi xây, R xoay ngay món đồ đang trỏ vào (hoặc món sắp đặt nếu trỏ vào chỗ trống), Shift+R (hoặc Shift+chuột phải) xoay ngược lại, Tab đổi giữa tầng 1 và tầng 2, N công cụ Cầu thang; G công cụ Sơn khi xây, chọn màu bất kỳ). Trên điện thoại hoặc máy tính bảng (màn hình cảm ứng, xoay ngang): chạm một ô để đặt, giữ và kéo để xây dài, hai ngón kéo để dịch khung và chụm để phóng to; nút trên màn hình thay cho phím (Nhìn trái/phải, Xoay đồ, Hoàn tác, Bản vẽ, Xem nhà, Tham quan, Nộp nhà, Dừng); khi tham quan có cần điều khiển bên trái để đi, kéo màn hình để nhìn, nút Nhảy, Dùng, Cầm/đặt, Chạy, Màu sơn, Thoát. *(guessed)*
 
 **Question:** Đặt tường, sàn, mái và đồ nội thất vào nhà có đã tay không, khi vừa phải lo thời gian vừa phải lo ngân sách? *(guessed)*
 
@@ -71,6 +72,7 @@ Màn hình mở thẳng vào một mảnh đất trống. Thẻ khách hiện l�
 - [x] Mảnh đất 14×14 ô (trước là 10×10), khung nhìn thu được tới 0,45 và dịch bằng WASD
 - [x] Góc bếp và phòng tắm trong "Đồ khác": bếp (bật có lửa sáng), bồn rửa, tủ bếp, ghế (ngồi được), bồn tắm, bồn cầu (xả nước), lavabo; vòi nước mở được; đơn 4 thêm yêu cầu "Góc bếp (bếp + bồn rửa)" và bản vẽ có bếp
 - [x] Giường, sofa và bàn chiếm 2 ô; góc nhìn mặc định gần hơn; bấm W khi thiếu thì báo rõ thiếu cửa, phòng kín hay sàn
+- [x] Chơi bằng cảm ứng trên điện thoại và máy tính bảng: nút trên màn hình thay phím, cử chỉ chạm, kéo, chụm hai ngón; tham quan có cần điều khiển và kéo để nhìn; báo xoay ngang khi cầm dọc; nút Toàn màn hình ở màn hình chính
 
 ## Your systems
 - đơn của khách · in the slice
