@@ -21,6 +21,7 @@ After play: "với cả cái xoay đồ đang xoay được mỗi 1 hướng có
 After play: "Cho mình hỏi ko có option bếp hay gì à" (chọn: góc bếp, phòng tắm, yêu cầu đơn hàng có bếp)
 After play: "có thể để nút R xoay luôn được ko đỡ phải cần shift R" (chọn: R xoay món đã đặt ngay)
 After play: "Bâyh cho tôi hỏi có chơi trên mobile được ko nhỉ ?" · "bâyh bạn làm tiếp cho tôi chơi được với giao diện mobile đi"
+After play: "Hiện tại sử dụng điện thoại vào thì cái UI chọn có vẻ đang khá là bé người dùng khó bấm và khó sử dụng"
 
 **Pitch:** Bạn nhận đơn của khách, dựng nhà hiện đại trên một mảnh đất nhỏ trong thời gian và ngân sách có hạn, rồi nhìn họ chấm điểm cho căn nhà. *(inferred (strong))*
 
@@ -72,7 +73,7 @@ Màn hình mở thẳng vào một mảnh đất trống. Thẻ khách hiện l�
 - [x] Mảnh đất 14×14 ô (trước là 10×10), khung nhìn thu được tới 0,45 và dịch bằng WASD
 - [x] Góc bếp và phòng tắm trong "Đồ khác": bếp (bật có lửa sáng), bồn rửa, tủ bếp, ghế (ngồi được), bồn tắm, bồn cầu (xả nước), lavabo; vòi nước mở được; đơn 4 thêm yêu cầu "Góc bếp (bếp + bồn rửa)" và bản vẽ có bếp
 - [x] Giường, sofa và bàn chiếm 2 ô; góc nhìn mặc định gần hơn; bấm W khi thiếu thì báo rõ thiếu cửa, phòng kín hay sàn
-- [x] Chơi bằng cảm ứng trên điện thoại và máy tính bảng: nút trên màn hình thay phím, cử chỉ chạm, kéo, chụm hai ngón; tham quan có cần điều khiển và kéo để nhìn; báo xoay ngang khi cầm dọc; nút Toàn màn hình ở màn hình chính
+- [x] Chơi bằng cảm ứng trên điện thoại và máy tính bảng (nút và thanh chọn đồ to cho ngón tay, thanh chọn đồ hiện 7 ô một lần, mũi tên đổi trang, bảng Đồ khác và bảng màu sơn to hơn): nút trên màn hình thay phím, cử chỉ chạm, kéo, chụm hai ngón; tham quan có cần điều khiển và kéo để nhìn; báo xoay ngang khi cầm dọc; nút Toàn màn hình ở màn hình chính
 
 ## Your systems
 - đơn của khách · in the slice
