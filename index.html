@@ -749,9 +749,15 @@ function fpInit() { // made on the first tour; false when this browser has no We
   return FP.ok;
 }
 const fpMat = (col, extra) => { const k = col + (extra ? JSON.stringify(extra) : ''); return FP.mats[k] || (FP.mats[k] = new THREE.MeshLambertMaterial(Object.assign({ color: col }, extra))); };
-function fpPiece(t, on) { // one piece of furniture, facing -Z (its head or back end), standing on y = 0
+function fpPiece(t, on, key) { // one piece of furniture, facing -Z (its head or back end), standing on y = 0; key: where it stands, so a door keeps its swing between rebuilds
   const g = new THREE.Group();
-  const b = (w, h, d, x, y, z, col) => { const m = new THREE.Mesh(FP.box, fpMat(col)); m.scale.set(w, h, d); m.position.set(x, y, z); g.add(m); return m; };
+  const b = (w, h, d, x, y, z, col, par = g) => { const m = new THREE.Mesh(FP.box, fpMat(col)); m.scale.set(w, h, d); m.position.set(x, y, z); par.add(m); return m; };
+  const hinge = (x, y, z, apply) => { // a door or drawer that swings between shut (0) and open (1); apply(p, a) poses it
+    const p = new THREE.Group(); p.position.set(x, y, z); g.add(p);
+    const tgt = on === true ? 1 : 0, ang = key && FP.door && FP.door[key] !== undefined ? FP.door[key] : tgt;
+    if (key && FP.doors) FP.doors.push({ key, p, apply, tgt, ang });
+    apply(p, ang); return p;
+  };
   if (t === 'bed') { // 1 x 2
     b(0.98, 0.28, 1.96, 0, 0.14, 0, '#a87d52'); b(0.9, 0.2, 1.86, 0, 0.38, 0, '#f1ece4');
     b(0.7, 0.12, 0.4, 0, 0.54, -0.72, '#ffffff'); b(0.92, 0.06, 1.1, 0, 0.51, 0.3, '#6f93b8'); b(1, 0.75, 0.08, 0, 0.55, -0.98, '#8d6641');
@@ -800,16 +806,28 @@ function fpPiece(t, on) { // one piece of furniture, facing -Z (its head or back
   } else if (t === 'basin') { // 1 x 1
     b(0.2, 0.6, 0.2, 0, 0.3, -0.15, '#f4f6f7'); b(0.5, 0.12, 0.4, 0, 0.66, -0.1, '#f4f6f7'); b(0.04, 0.18, 0.04, 0, 0.84, -0.25, '#c0c4c8'); b(0.04, 0.04, 0.16, 0, 0.92, -0.18, '#c0c4c8');
     if (on === true) { const w = new THREE.Mesh(FP.box, FP.waterMat); w.scale.set(0.03, 0.2, 0.03); w.position.set(0, 0.82, -0.11); g.add(w); }
-  } else if (t === 'wardrobe') {
-    b(0.92, 2.0, 0.56, 0, 1.0, -0.15, '#a67c52'); b(0.02, 1.9, 0.02, 0, 1.0, 0.14, '#5a4330');
-    b(0.04, 0.2, 0.04, -0.06, 1.0, 0.15, '#d9c9a0'); b(0.04, 0.2, 0.04, 0.06, 1.0, 0.15, '#d9c9a0');
-  } else if (t === 'bookshelf') {
+  } else if (t === 'wardrobe') { // a hollow cabinet with clothes on a rail, and two doors on hinges
+    const wd = '#a67c52';
+    b(0.92, 2.0, 0.04, 0, 1.0, -0.41, '#8d6641'); for (const sx of [-0.44, 0.44]) b(0.04, 2.0, 0.56, sx, 1.0, -0.15, wd);
+    b(0.92, 0.04, 0.56, 0, 1.98, -0.15, wd); b(0.92, 0.06, 0.56, 0, 0.03, -0.15, wd); b(0.84, 0.03, 0.5, 0, 0.45, -0.15, '#b4875a'); b(0.84, 0.03, 0.03, 0, 1.75, -0.15, '#c0c4c8');
+    const cl = ['#d9604a', '#4f7cc9', '#e8dcc8', '#5ea06a', '#3d4047', '#e0b84a'];
+    for (let k = 0; k < 6; k++) b(0.05, 0.85, 0.34, -0.33 + k * 0.132, 1.3, -0.15, cl[k]);
+    for (const sd of [-1, 1]) { const p = hinge(sd * 0.46, 1.0, 0.145, (q, a) => { q.rotation.y = sd * a * 1.7; }); b(0.46, 1.96, 0.03, -sd * 0.23, 0, 0, wd, p); b(0.03, 0.2, 0.04, -sd * 0.4, 0, 0.03, '#d9c9a0', p); }
+  } else if (t === 'bookshelf') { // one book slides out when it is used
     b(0.95, 1.9, 0.34, 0, 0.95, -0.3, '#8d6641');
     const cols = ['#c94f4f', '#4f7cc9', '#e0b84a', '#5ea06a', '#8b5fb0', '#d98a3d'];
-    for (let row = 0; row < 4; row++) for (let k = 0; k < 6; k++) { const h = 0.22 + ((k * 7 + row * 3) % 4) * 0.04; b(0.11, h, 0.18, -0.38 + k * 0.15, 0.1 + row * 0.43 + h / 2 + 0.05, -0.15, cols[(k + row) % 6]); }
-  } else if (t === 'fridge') {
-    b(0.85, 1.75, 0.7, 0, 0.875, -0.1, '#e8eaec'); b(0.85, 0.02, 0.02, 0, 1.2, 0.255, '#9aa0a6');
-    b(0.04, 0.5, 0.04, -0.32, 1.45, 0.265, '#6b7078'); b(0.04, 0.35, 0.04, -0.32, 0.85, 0.265, '#6b7078');
+    for (let row = 0; row < 4; row++) for (let k = 0; k < 6; k++) {
+      const h = 0.22 + ((k * 7 + row * 3) % 4) * 0.04, x = -0.38 + k * 0.15, y = 0.1 + row * 0.43 + h / 2 + 0.05;
+      if (row === 1 && k === 2) { const p = hinge(x, y, -0.15, (q, a) => { q.position.z = -0.15 + a * 0.22; q.rotation.y = a * 0.25; q.rotation.x = -a * 0.15; }); b(0.11, h, 0.18, 0, 0, 0, '#f2b84a', p); }
+      else b(0.11, h, 0.18, x, y, -0.15, cols[(k + row) % 6]);
+    }
+  } else if (t === 'fridge') { // a hollow fridge with shelves and food, and two doors
+    const wh = '#e8eaec';
+    b(0.85, 1.75, 0.04, 0, 0.875, -0.43, '#f3f1ea'); for (const sx of [-0.405, 0.405]) b(0.04, 1.75, 0.7, sx, 0.875, -0.1, wh);
+    b(0.85, 0.04, 0.7, 0, 1.73, -0.1, wh); b(0.85, 0.06, 0.7, 0, 0.03, -0.1, wh);
+    const food = ['#f6f6f2', '#6aa84f', '#d9534f', '#e8c34a', '#4f7cc9'];
+    for (const y of [0.5, 0.95, 1.3, 1.55]) { b(0.77, 0.03, 0.64, 0, y, -0.1, '#cfe4ea'); for (let k = 0; k < 4; k++) b(0.12, 0.16 + (k % 2) * 0.06, 0.14, -0.28 + k * 0.19, y + 0.1 + (k % 2) * 0.03, -0.1, food[(k + (y * 10 | 0)) % 5]); }
+    for (const [yc, hh] of [[0.615, 1.14], [1.47, 0.54]]) { const p = hinge(0.425, yc, 0.27, (q, a) => { q.rotation.y = a * 1.9; }); b(0.85, hh, 0.04, -0.425, 0, 0, wh, p); b(0.04, Math.min(0.5, hh * 0.45), 0.04, -0.745, 0, 0.035, '#6b7078', p); }
   } else if (t === 'rug') { // 2 x 1, flat on the floor
     b(1.9, 0.02, 0.9, 0, 0.01, 0, '#c46a5a'); b(1.6, 0.03, 0.62, 0, 0.015, 0, '#ecd0a6');
   } else if (t === 'lamp') {
@@ -829,7 +847,7 @@ function fpTvFrame(t) { // the picture on a television that is switched on
 }
 function fpBuild(S0, S1) { // the house as 3D floors; also the boxes the visitor walks around, per floor
   const g = FP.world; while (g.children.length) g.remove(g.children[0]);
-  FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0;
+  FP.doors = []; FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0;
   const up = hasUpper(S1); FP.ground1 = up ? S1.ground : new Uint8Array(N * N);
   fpLevel(g, S0, 0, up ? S1 : null, S0);
   if (up) fpLevel(g, S1, 1, null, S0);
@@ -872,13 +890,13 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
         }
       } else if (ob.t !== 'rug') rects.push(rect); // a rug is walked on
       if (ob.tail === undefined && (ob.t === 'plant' || ob.t === 'lamp')) FP.items.push({ i, t: ob.t, r: ob.r, on: ob.on, x: cx, z: cz, lv }); // small enough to pick up
-      if (ob.t === 'bed' || ob.t === 'sofa') FP.rests.push({ t: ob.t, x: px, z: pz, r: ob.r, lv }); // somewhere to lie or sit
-      if (['tv', 'stove', 'sink', 'basin', 'tub', 'toilet'].includes(ob.t)) { // switched on or used with E
+      if (ob.t === 'bed' || ob.t === 'sofa' || ob.t === 'chair') FP.rests.push({ t: ob.t, x: px, z: pz, r: ob.r, lv }); // somewhere to lie or sit
+      if (['tv', 'stove', 'sink', 'basin', 'tub', 'toilet', 'wardrobe', 'fridge', 'bookshelf'].includes(ob.t)) { // switched on or used with E
         FP.toggles.push({ i, x: px, z: pz, lv, t: ob.t, on: ob.on === true });
-        if (ob.on === true) { if (ob.t === 'tv') FP.tvOn++; else if (ob.t === 'stove') FP.fireOn++; else FP.waterOn++; }
+        if (ob.on === true) { if (ob.t === 'tv') FP.tvOn++; else if (ob.t === 'stove') FP.fireOn++; else if (ob.t === 'sink' || ob.t === 'basin' || ob.t === 'tub') FP.waterOn++; }
       }
       if (ob.t === 'chair') FP.rests.push({ t: 'chair', x: px, z: pz, r: ob.r, lv }); // somewhere to sit
-      const pc = fpPiece(ob.t, ob.on); pc.position.set(px, yo, pz); pc.rotation.y = -ob.r * Math.PI / 2; g.add(pc);
+      const pc = fpPiece(ob.t, ob.on, lv + ':' + i); pc.position.set(px, yo, pz); pc.rotation.y = -ob.r * Math.PI / 2; g.add(pc);
     }
     const t = S.struct[i]; if (!t) continue;
     const E = like(x + 1, y), Wn = like(x - 1, y), Sn = like(x, y + 1), Nn = like(x, y - 1);
@@ -930,13 +948,14 @@ function fpBlocked(px, pz, lv) { // does a visitor of radius RAD at (px, pz), on
   return false;
 }
 function startTour(d) { // the visitor starts on the lawn outside the front door, facing it
-  const s = state; fpBuild(s.b, s.b2);
+  const s = state; FP.door = {}; fpBuild(s.b, s.b2);
   const ox = d.outT[0] + 0.5, oz = d.outT[1] + 0.5, fx = (d.i % N) + 0.5 - ox, fz = ((d.i / N) | 0) + 0.5 - oz;
   s.tour = { x: ox, z: oz, yaw: Math.atan2(-fx, -fz), pitch: 0, dist: 0, phase: 0, moving: false, held: null, aim: null, use: null, eye: EYE, rest: null, reach: 0, lv: 0, y: 0, jy: 0, vy: 0 };
   fpHold(null); s.preview = false; s.stroke = null; s.walk = null;
 }
 function endTour() { // leaving: anything still in the hands goes back where it was picked up
   const s = state, t = s.tour; if (!t) return;
+  landDrop(t); // a piece still in the air lands where it was thrown
   if (t.held) {
     const B = t.held.lv ? s.b2 : s.b, free = k => !B.obj[k] && !B.struct[k] && !(t.held.lv && isHole(s.b, k)) && (!t.held.lv || analyze(s.b).encl[k] || s.b.struct[k]);
     let i = t.held.from;
@@ -973,17 +992,36 @@ function fpHold(type) { // what the right hand carries
   p.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.depthTest = false; o.renderOrder = ro++; } });
   FP.carry.add(p);
 }
+const STORE = { wardrobe: ['tủ áo', 'mở', 'đóng'], fridge: ['tủ lạnh', 'mở', 'đóng'], bookshelf: ['kệ sách', 'rút một cuốn sách ra', 'cất sách vào'] }; // doors and drawers you open with E
 const HOLD_NAME = { plant: 'cây xanh', lamp: 'đèn' };
 const angDiff = (a, b) => ((a - b + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; // the short way round from b to a
+const bez2 = (a, b, c, u) => { const w = 1 - u; return a.clone().multiplyScalar(w * w).addScaledVector(b, 2 * w * u).addScaledVector(c, u * u); }; // quadratic Bezier: a lerp of two lerps
+const HAND = () => new THREE.Vector3(0.2, -0.3, -0.62); // where the right hand carries things, in the camera's space
+function landDrop(t) { // the thrown piece reaches its tile: it becomes part of the house
+  const d = t.drop; if (!d) return; t.drop = null;
+  FP.scene.remove(d.mesh); const s = state, S = d.lv ? s.b2 : s.b;
+  if (!S.obj[d.i] && !S.struct[d.i]) { S.obj[d.i] = { t: d.t, r: d.r, on: d.on }; S.rev++; fpBuild(s.b, s.b2); sfx.place(); }
+}
 function tourCarry() { // F: pick up the plant or lamp you are looking at, or put what you hold down in front of you
   const s = state, t = s.tour, S = t.lv ? s.b2 : s.b;
   if (t.rest) return;
+  if (t.drop) landDrop(t); // a second press while something is still in the air: it lands at once
   if (t.held) {
     const tx = Math.floor(t.x - Math.sin(t.yaw) * 1.1), ty = Math.floor(t.z - Math.cos(t.yaw) * 1.1), i = ty * N + tx;
     if (tx < 0 || ty < 0 || tx >= N || ty >= N || S.struct[i] || S.obj[i] || (t.lv && isHole(s.b, i)) || t.y % FLOOR_H > 0.05 || Math.hypot(tx + 0.5 - t.x, ty + 0.5 - t.z) < 0.6) { toast('Không đặt được ở đây'); sfx.err(); return; }
-    S.obj[i] = { t: t.held.t, r: t.held.r, on: t.held.on }; S.rev++; t.held = null; fpHold(null); fpBuild(s.b, s.b2); sfx.place(); t.reach = 1; return;
+    FP.cam.updateMatrixWorld(true); // the piece leaves the hand and flies to its tile along a Bezier arc; the board changes when it lands
+    const mesh = fpPiece(t.held.t, t.held.on); mesh.rotation.y = -t.held.r * Math.PI / 2; FP.scene.add(mesh);
+    const P0 = FP.carry.getWorldPosition(new THREE.Vector3()), P2 = new THREE.Vector3(tx + 0.5, t.y, ty + 0.5);
+    const P1 = P0.clone().lerp(P2, 0.5); P1.y = Math.max(P0.y, P2.y) + 0.8;
+    t.drop = { mesh, P0, P1, P2, u: 0, dur: 0.18 + P0.distanceTo(P2) * 0.12, i, t: t.held.t, r: t.held.r, on: t.held.on, lv: t.lv, s0: t.held.t === 'lamp' ? 0.3 : 0.55 };
+    mesh.position.copy(P0); mesh.scale.setScalar(t.drop.s0);
+    t.held = null; fpHold(null); sfx.tick(); t.reach = 1; return;
   }
-  if (t.aim) { t.held = { t: t.aim.t, r: t.aim.r, on: t.aim.on, from: t.aim.i, lv: t.lv }; S.obj[t.aim.i] = null; S.rev++; t.aim = null; fpBuild(s.b, s.b2); fpHold(t.held.t); sfx.tick(); t.reach = 1; }
+  if (t.aim) {
+    FP.cam.updateMatrixWorld(true); const P0 = new THREE.Vector3(t.aim.x, t.y + 0.35, t.aim.z); // the piece flies from where it stood into the hand
+    t.held = { t: t.aim.t, r: t.aim.r, on: t.aim.on, from: t.aim.i, lv: t.lv }; S.obj[t.aim.i] = null; S.rev++; t.aim = null; fpBuild(s.b, s.b2); fpHold(t.held.t); sfx.tick(); t.reach = 1;
+    t.grab = { P0, u: 0 };
+  }
 }
 function tourTargets(t) { // what the crosshair is on, within reach: something to carry, and something to use
   const fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw); let carry = null, cd = 1e9, use = null, ud = 1e9;
@@ -1087,18 +1125,25 @@ function tourUse() { // E: switch the lamp, lie on the bed, sit on the sofa, or 
     const ob = S.obj[u.it.i], ty = u.it.t;
     if (ty === 'toilet') { sfx.flush(); return; }
     S.obj[u.it.i] = { ...ob, on: ob.on !== true }; S.rev++; fpBuild(s.b, s.b2);
-    if (ob.on !== true) { if (ty === 'stove') sfx.fire(); else if (ty !== 'tv') sfx.water(); else sfx.tick(); } else sfx.tick();
+    if (ob.on !== true) { if (ty === 'stove') sfx.fire(); else if (ty === 'sink' || ty === 'basin' || ty === 'tub') sfx.water(); else if (STORE[ty]) { tone(180, 0.12, 'triangle', 0.1); sfx.tick(); } else sfx.tick(); } else sfx.tick();
   } else if (u.kind === 'lie' || u.kind === 'sit') {
     if (t.held) { toast('Đặt đồ trong tay xuống trước đã'); sfx.err(); return; }
     const r = u.r, a = r.r * Math.PI / 2, fx = Math.sin(a), fz = -Math.cos(a); // where the bed's head, or the sofa's back, is
     const lie = u.kind === 'lie';
-    t.rest = { from: { x: t.x, z: t.z }, kind: u.kind, settle: true, eye: lie ? 0.78 : 1.05, pitch: lie ? 0.75 : -0.05,
-      x: r.x + fx * (lie ? 0.5 : 0.2), z: r.z + fz * (lie ? 0.5 : 0.2), yaw: Math.atan2(fx, fz) }; // facing away from the head or the back
+    t.rest = { from: { x: t.x, z: t.z }, kind: u.kind, settle: true, eye: lie ? 0.78 : r.t === 'chair' ? 1.15 : 1.05, pitch: lie ? 0.75 : -0.05,
+      x: r.x + fx * (lie ? 0.5 : r.t === 'chair' ? 0.04 : 0.2), z: r.z + fz * (lie ? 0.5 : r.t === 'chair' ? 0.04 : 0.2), yaw: Math.atan2(fx, fz) }; // facing away from the head or the back
     sfx.place();
   } else if (u.kind === 'paint') { if (paintWall(u.tile, u.side, null, S)) fpBuild(s.b, s.b2); }
 }
 function tourUpdate(dt) {
   const s = state, t = s.tour; t.reach = Math.max(0, t.reach - dt * 4);
+  if (t.drop) { // the thrown piece follows its Bezier arc (ease in/out), turning to full size as it lands
+    const d = t.drop; d.u = Math.min(1, d.u + dt / d.dur); const e = d.u * d.u * (3 - 2 * d.u);
+    d.mesh.position.copy(bez2(d.P0, d.P1, d.P2, e)); d.mesh.scale.setScalar(d.s0 + (1 - d.s0) * e);
+    if (d.u >= 1) landDrop(t);
+  }
+  for (const d of FP.doors) { d.ang += (d.tgt - d.ang) * (1 - Math.exp(-9 * dt)); if (Math.abs(d.tgt - d.ang) < 0.003) d.ang = d.tgt; FP.door[d.key] = d.ang; d.apply(d.p, d.ang); } // doors swing towards open or shut
+  if (t.grab) { t.grab.u = Math.min(1, t.grab.u + dt / 0.28); if (t.grab.u >= 1) t.grab = null; }
   t.snd = (t.snd || 0) - dt; if (t.snd <= 0 && (FP.waterOn || FP.fireOn)) { t.snd = 0.4; if (FP.waterOn) noise(0.35, 0.04, 2400); if (FP.fireOn) noise(0.35, 0.03, 350); } // water runs and a flame hisses while on
   if (t.jy > 0 || t.vy > 0) { t.vy -= 9.8 * dt; t.jy += t.vy * dt; if (t.jy <= 0) { t.jy = 0; t.vy = 0; tone(120, 0.05, 'triangle', 0.1); } } // a hop: Space
   if (down.has('ArrowLeft')) t.yaw += 1.8 * dt;
@@ -1137,6 +1182,10 @@ function drawTour(s) {
   c.position.set(t.x, t.y + t.eye + (t.jy || 0) + bob * 0.025, t.z); c.rotation.set(t.pitch, t.yaw, bob * 0.004); FP.sky.position.copy(c.position);
   const sw = t.moving ? Math.sin(t.phase * 5.2) * 0.012 : Math.sin(s.t * 1.4) * 0.003; // the hands swing as you walk and breathe when still
   FP.armL.visible = FP.armR.visible = !rest; FP.carry.visible = !rest;
+  if (t.grab) { // a picked-up piece swoops from where it stood to the hand: a Bezier in the camera's own space
+    c.updateMatrixWorld(true); const e = t.grab.u * t.grab.u * (3 - 2 * t.grab.u), a = c.worldToLocal(t.grab.P0.clone()), h = HAND();
+    const mid = a.clone().lerp(h, 0.5); mid.y += 0.3; FP.carry.position.copy(bez2(a, mid, h, e));
+  } else FP.carry.position.copy(HAND());
   FP.armL.position.set(-0.27 - sw, -0.42 + Math.abs(sw), -0.22); FP.armL.rotation.set(0.2 + sw * 2, 0.16, 0);
   if (t.held) { FP.armR.position.set(0.17, -0.3 + sw, -0.3 - t.reach * 0.08); FP.armR.rotation.set(0.75 + sw * 2, -0.15, 0); }
   else { FP.armR.position.set(0.27 + sw, -0.42 + Math.abs(sw), -0.22 - t.reach * 0.14); FP.armR.rotation.set(0.2 + sw * 2 + t.reach * 0.35, -0.16, 0); }
@@ -1149,9 +1198,9 @@ function drawTour(s) {
   if (rest) lines.push({ msg: 'E: ngồi dậy' });
   else if (u) {
     if (u.kind === 'lamp') lines.push({ msg: u.it.on === false ? 'E: bật đèn' : 'E: tắt đèn' });
-    else if (u.kind === 'toggle') { const ty = u.it.t; lines.push({ msg: ty === 'toilet' ? 'E: xả nước' : ty === 'tv' ? (u.it.on ? 'E: tắt tivi' : 'E: bật tivi') : ty === 'stove' ? (u.it.on ? 'E: tắt bếp' : 'E: bật bếp') : (u.it.on ? 'E: tắt vòi' : 'E: mở vòi') }); }
+    else if (u.kind === 'toggle') { const ty = u.it.t; lines.push({ msg: ty === 'toilet' ? 'E: xả nước' : ty === 'tv' ? (u.it.on ? 'E: tắt tivi' : 'E: bật tivi') : STORE[ty] ? 'E: ' + STORE[ty][u.it.on ? 2 : 1] + ' ' + STORE[ty][0] : ty === 'stove' ? (u.it.on ? 'E: tắt bếp' : 'E: bật bếp') : (u.it.on ? 'E: tắt vòi' : 'E: mở vòi') }); }
     else if (u.kind === 'lie') lines.push({ msg: 'E: nằm xuống giường' });
-    else if (u.kind === 'sit') lines.push({ msg: 'E: ngồi xuống sofa' });
+    else if (u.kind === 'sit') lines.push({ msg: 'E: ngồi xuống ' + (u.r.t === 'chair' ? 'ghế' : 'sofa') });
     else {
       lines.push({ msg: s.paintCol ? `E: sơn cả đoạn tường này màu ${paintLabel(s.paintCol)}` : 'E: gỡ sơn cả đoạn tường này', sw: s.paintCol });
       lines.push({ msg: 'C: đổi màu sơn' });
@@ -1181,7 +1230,7 @@ function startOrder(i) {
 }
 function reset(mode = 'orders') {
   seed = Number(params.get('seed')) || CONFIG.seed;
-  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false };
+  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false };
   startOrder(0); scene = 'title';
 }
 function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
@@ -1368,7 +1417,7 @@ addEventListener('pointerdown', e => {
 addEventListener('click', e => { if (clock.now() - mouse.lastDown < 0.6) return; pressAt(e, false); }); // a bare click (no press seen) counts as a tap
 addEventListener('pointerup', () => { mouse.down = false; });
 addEventListener('contextmenu', e => { e.preventDefault(); if (lastType === 'touch') return; mouse.rotate = e.shiftKey ? -1 : 1; }); // right click turns one way, with Shift the other
-canvas.addEventListener('wheel', e => { e.preventDefault(); if (scene === 'play') state.zoom = clamp(state.zoom - Math.sign(e.deltaY) * 0.08, 0.45, 1.6); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); if (scene === 'play') state.zoomT = clamp(state.zoomT - Math.sign(e.deltaY) * 0.1, 0.45, 1.6); }, { passive: false });
 
 // ---- Touch: buttons over the canvas press the keys the game already knows; fingers look, pinch and place ----
 const tcRoot = document.createElement('div'); tcRoot.id = 'tc'; document.body.appendChild(tcRoot);
@@ -1467,7 +1516,7 @@ addEventListener('pointermove', e => {
   if (s.tour) { s.tour.yaw -= dx * 0.006; s.tour.pitch = clamp(s.tour.pitch - dy * 0.006, -1.2, 1.2); return; }
   if (gz && tps.size >= 2) {
     const g = tcGest(), k = W / canvas.getBoundingClientRect().width;
-    s.zoom = clamp(s.zoom * g.d / gz.d, 0.45, 1.6); s.panX = clamp(s.panX + (g.x - gz.x) * k, -500, 500); s.panY = clamp(s.panY + (g.y - gz.y) * k, -400, 400); gz = g; return;
+    s.zoom = s.zoomT = clamp(s.zoom * g.d / gz.d, 0.45, 1.6); s.panX = clamp(s.panX + (g.x - gz.x) * k, -500, 500); s.panY = clamp(s.panY + (g.y - gz.y) * k, -400, 400); gz = g; return;
   }
   if (p.dead) return;
   if (pend && pend.id === e.pointerId) { // a drag (or a long press) starts the stroke where the finger first touched
@@ -1630,9 +1679,10 @@ const scenes = {
       if (down.has('KeyW')) s.panY = clamp(s.panY + pan, -400, 400); if (down.has('KeyS')) s.panY = clamp(s.panY - pan, -400, 400);
       if (pressed('KeyQ')) s.cam = (s.cam + 3) & 3;
       if (pressed('KeyE')) s.cam = (s.cam + 1) & 3;
+      if (down.has('Equal') || down.has('NumpadAdd')) s.zoomT = clamp(s.zoomT + dt * 0.8, 0.45, 1.6);
+      if (down.has('Minus') || down.has('NumpadSubtract')) s.zoomT = clamp(s.zoomT - dt * 0.8, 0.45, 1.6);
+      s.zoom += (s.zoomT - s.zoom) * (1 - Math.exp(-14 * dt)); if (Math.abs(s.zoomT - s.zoom) < 0.0005) s.zoom = s.zoomT; // frame-rate independent ease towards the zoom you asked for
       V = viewFor(s);
-      if (down.has('Equal') || down.has('NumpadAdd')) s.zoom = clamp(s.zoom + dt * 0.8, 0.45, 1.6);
-      if (down.has('Minus') || down.has('NumpadSubtract')) s.zoom = clamp(s.zoom - dt * 0.8, 0.45, 1.6);
       for (let k = 0; k < 10; k++) if (pressed(k === 9 ? 'Digit0' : 'Digit' + (k + 1))) s.tool = TOOLS[k];
       if (pressed('KeyX')) s.tool = 'erase';
       if (pressed('KeyG')) s.tool = 'paint';
@@ -1656,7 +1706,7 @@ const scenes = {
       if (pressed('KeyV') || (s.mode === 'free' && pressed('Enter'))) { s.walk = null; s.preview = !s.preview; }
       else if (pressed('Enter') && s.mode === 'orders') { submit(false); return; }
       const target = (s.preview || s.walk) ? 1 : 0;
-      s.lift += (target - s.lift) * Math.min(1, dt * tune.lift_speed); if (Math.abs(target - s.lift) < 0.002) s.lift = target;
+      s.lift += (target - s.lift) * (1 - Math.exp(-dt * tune.lift_speed)); if (Math.abs(target - s.lift) < 0.002) s.lift = target;
       s.pt = target ? s.pt + dt : 0;
       for (const k in MOVES) {
         if (s.walk) break;
