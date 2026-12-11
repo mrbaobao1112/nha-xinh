@@ -19,6 +19,11 @@
     border: 2px solid rgba(120,90,80,0.45); border-radius: 12px; background: rgba(255,248,238,0.88); color: #3c2d32; font-weight: 700; font-size: 15px; line-height: 1.05; }
   #tc .tb.big { width: 78px; height: 78px; border-radius: 20px; font-size: 17px; }
   #tc .tb.wide { padding: 0 16px; height: 54px; font-size: 17px; }
+  #tc .pk { position: absolute; left: 164px; width: 340px; bottom: 8px; display: none; gap: 6px; pointer-events: none; }
+  #tc .pk .tb { position: relative; flex: 1 1 0; min-width: 0; height: 66px; padding: 0 2px; flex-direction: column; gap: 3px; font-size: 13px; }
+  #tc .pk .tb small { font-size: 11px; font-weight: 600; opacity: 0.75; }
+  #tc .pk .tb i { display: block; width: 22px; height: 7px; border-radius: 3px; border: 1px solid rgba(60,45,35,0.4); }
+  #tc .pk .tb.nav { flex: 0 0 34px; font-size: 22px; }
   #tc .tb.prs, #tc .tb.act { background: #fff4d6; border-color: #e0a93a; }
   #tc .joy { position: absolute; pointer-events: auto; left: 18px; bottom: 18px; width: 140px; height: 140px; border-radius: 36px; background: rgba(255,248,238,0.4); border: 2px solid rgba(120,90,80,0.4); }
   #tc .joy i { position: absolute; left: 40px; top: 40px; width: 56px; height: 56px; border-radius: 14px; background: rgba(255,248,238,0.92); border: 2px solid rgba(120,90,80,0.6); }
@@ -1585,9 +1590,11 @@ function drawTour(s) {
   });
   if (s.msgT > 0) toastBox(s.msg, 560);
   if (cr) { const left = s.budget - spentAll(s), tt = (cr.total ? `Bản vẽ ${cr.total - craftLeft(t)}/${cr.total} · ` : '') + (cr.planks ? CRAFT_ITEM[cr.carry] + ' ' + cr.planks : 'tay không') + (s.mode === 'orders' ? ` · còn ${left} · ${clockText(s.timeLeft)}` : ''); const pw = TOUCH ? 430 : 460, px0 = TOUCH ? W / 2 - 250 : W / 2 - 230; panel(px0, 14, pw, 40, 14); text(tt, px0 + pw / 2, 34, 18, left < 0 ? COL.red : COL.ink, 'center', '700'); }
+  if (!(TOUCH && pkSig)) { // the picker covers this strip
   panel(W / 2 - (TOUCH ? 230 : 440), 640, TOUCH ? 460 : 880, 66, 18);
   text(cr ? 'Đang xây nhà bằng tay (bản thử)' : 'Bạn đang tham quan nhà', W / 2, 662, 21, COL.ink, 'center', '700');
   text(cr && !TOUCH ? 'WASD đi · F lấy/đặt · E hoặc nhấp: gõ búa · X: gỡ · Space: nhảy · T/Esc ra' : TOUCH ? 'Cần bên trái để đi · kéo để nhìn quanh' : 'WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · T/Esc ra', W / 2, 688, 15, COL.soft);
+  }
 }
 
 // ---- Game state ---------------------------------------------------------------------------
@@ -1850,6 +1857,34 @@ joy.addEventListener('pointermove', e => { e.stopPropagation(); if (e.pointerId 
 const joyEnd = e => { e.stopPropagation(); if (e.pointerId !== joyId) return; joyId = null; JOY.x = JOY.y = 0; knob.style.transform = ''; };
 joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
 
+// the picker for hands-on building: big tiles to choose the kind of board at the pile, or the furniture at the crate
+const tcPick = document.createElement('div'); tcPick.className = 'pk'; tcRoot.appendChild(tcPick); let pkSig = '', pkPage = 0;
+const PK_BOARD = [['wall', 'Tường'], ['floor', 'Sàn'], ['door', 'Cửa'], ['window', 'Cửa sổ'], ['bigwindow', 'Cửa sổ lớn']], PK_PER = 4;
+function craftPickState() { // what the picker shows now: 'board' at the pile, 'furn' at the crate, or nothing
+  const t = state && state.tour, c = t && t.craft; if (!c || t.rest || t.drop) return null;
+  if (c.nearCrate && (!t.held || t.held.craft)) return 'furn';
+  if (c.nearPile && !t.held) return 'board';
+  return null;
+}
+function craftPickSync(on) {
+  const t = on && state.tour, c = on && t && t.craft, kind = on ? craftPickState() : null;
+  let sig = '';
+  if (kind === 'board') sig = 'b' + c.planks + c.carry + [c.pending.size, c.pendingF.size, c.pendingO.size].join();
+  if (kind === 'furn') { const l = craftCrateList(c); pkPage = Math.min(pkPage, Math.ceil(l.length / PK_PER) - 1); sig = 'f' + pkPage + (t.held ? t.held.t : '') + [...c.pendingP.values()].map(p => p.t).join(); }
+  if (sig === pkSig) return; pkSig = sig; tcPick.style.display = kind ? 'flex' : 'none'; if (!kind) { tcPick.innerHTML = ''; return; }
+  const tile = (k, name, sub, col, act) => `<div class="tb${act ? ' act' : ''}" data-k="${k}">${col ? `<i style="background:${col}"></i>` : ''}${name}${sub ? `<small>${sub}</small>` : ''}</div>`;
+  if (kind === 'board') tcPick.innerHTML = PK_BOARD.map(([k, nm]) => { const n = k === 'wall' ? c.pending.size : k === 'floor' ? c.pendingF.size : [...c.pendingO.values()].filter(v => v === k).length; return tile(k, nm, n ? 'cần ' + n : '', CRAFT_COLOR[k], c.planks > 0 && c.carry === k); }).join('');
+  else { const l = craftCrateList(c), pg = l.slice(pkPage * PK_PER, pkPage * PK_PER + PK_PER); tcPick.innerHTML = tile('<', '‹', '', '', false).replace('class="tb', 'class="tb nav') + pg.map(k => { const n = [...c.pendingP.values()].filter(p => p.t === k).length; return tile(k, PIECE[k].name, n ? 'cần ' + n : '', '', t.held && t.held.t === k); }).join('') + tile('>', '›', '', '', false).replace('class="tb', 'class="tb nav'); }
+}
+tcPick.addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-k]'); if (!el) return; e.preventDefault(); e.stopPropagation(); startAudio();
+  const t = state.tour, c = t && t.craft, k = el.dataset.k, kind = craftPickState(); if (!c || !kind) return;
+  if (kind === 'board') { c.mode = k; c.planks = 0; craftFill(c, t); }
+  else if (k === '<' || k === '>') { const n = Math.ceil(craftCrateList(c).length / PK_PER); pkPage = (pkPage + (k === '>' ? 1 : n - 1)) % n; sfx.tick(); }
+  else { c.pick = craftCrateList(c).indexOf(k); craftTakePiece(t, false); }
+  pkSig = '';
+});
+['pointerup', 'pointercancel', 'click'].forEach(ev => tcPick.addEventListener(ev, e => e.stopPropagation()));
 function tcCtx() { return scene === 'play' ? (state.tour ? 'tour' : 'build') : scene; }
 function touchSync() { // which buttons are on screen for what the game is showing now
   const c = tcCtx();
@@ -1859,6 +1894,7 @@ function touchSync() { // which buttons are on screen for what the game is showi
     if (on && typeof b.l === 'function') { const t = b.l(); if (t !== b.t) { b.t = t; b.el.textContent = t; } }
     if (b.toggle) b.el.classList.toggle('act', down.has(b.k));
   }
+  craftPickSync(c === 'tour');
   const j = c === 'tour'; if (joy.style.display !== (j ? '' : 'none')) { joy.style.display = j ? '' : 'none'; if (!j) { JOY.x = JOY.y = 0; knob.style.transform = ''; } }
   if (c !== 'tour' && tcRun) { tcRun = false; down.delete('ShiftLeft'); } // running ends with the tour
   tcRot.style.display = innerHeight > innerWidth ? 'flex' : 'none';
