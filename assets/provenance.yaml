@@ -56,3 +56,73 @@
   tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), made grey, resized to 512 px and packed as a data URI"
   date: 2026-12-11
   ships: true
+- path: assets/icons/table.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/plant.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/wardrobe.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/bookshelf.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/fridge.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/rug.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/chair.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/stove.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/sink.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/counter.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/tub.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/toilet.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/basin.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/stairs.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
