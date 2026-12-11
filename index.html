@@ -1577,14 +1577,14 @@ function drawTour(s) {
   if (!rest && t.held && t.held.craft) lines.push({ msg: cr && cr.nearCrate ? 'F: đổi sang món khác trong kho' : 'F: đặt ' + PIECE[t.held.t].name.toLowerCase() + (cr && cr.ghost.visible ? ' vào chỗ đang nhìn' : ' (nhìn xuống ô trống)') + ' · R: xoay' });
   else if (!rest && t.held) lines.push({ msg: 'F: đặt ' + HOLD_NAME[t.held.t] + ' xuống trước mặt' });
   else if (!rest && t.aim) lines.push({ msg: 'F: cầm ' + HOLD_NAME[t.aim.t] });
-  if (TOUCH) lines.forEach(l => { l.msg = l.msg.replace(/^([EFC]): /, (m, k) => ({ E: 'Dùng', F: 'Cầm', C: 'Màu' })[k] + ': '); });
+  if (TOUCH) lines.forEach(l => { l.msg = l.msg.replace(/^([EFC]): /, (m, k) => ({ E: 'Dùng', F: 'Cầm', C: cr ? 'Loại' : 'Màu' })[k] + ': ').replace(/^Enter: /, 'Nộp nhà: ').replace(/ · R: xoay$/, ' · Xoay đồ: xoay'); });
   lines.forEach((l, k) => {
     ctx.font = `700 17px ${FONT}`; const w = ctx.measureText(l.msg).width + 36 + (l.sw ? 26 : 0), y = H / 2 + 32 + k * 42;
     panel(W / 2 - w / 2, y, w, 36, 18); text(l.msg, W / 2 + (l.sw ? 13 : 0), y + 18, 17, COL.ink, 'center', '700');
     if (l.sw) { ctx.fillStyle = l.sw; rr(W / 2 - w / 2 + 12, y + 9, 18, 18, 4); ctx.fill(); ctx.strokeStyle = 'rgba(60,45,35,0.4)'; ctx.lineWidth = 1.5; ctx.stroke(); }
   });
   if (s.msgT > 0) toastBox(s.msg, 560);
-  if (cr) { const left = s.budget - spentAll(s), tt = (cr.total ? `Bản vẽ ${cr.total - craftLeft(t)}/${cr.total} · ` : '') + (cr.planks ? CRAFT_ITEM[cr.carry] + ' ' + cr.planks : 'tay không') + (s.mode === 'orders' ? ` · còn ${left} · ${clockText(s.timeLeft)}` : ''); panel(W / 2 - 230, 14, 460, 40, 14); text(tt, W / 2, 34, 18, left < 0 ? COL.red : COL.ink, 'center', '700'); }
+  if (cr) { const left = s.budget - spentAll(s), tt = (cr.total ? `Bản vẽ ${cr.total - craftLeft(t)}/${cr.total} · ` : '') + (cr.planks ? CRAFT_ITEM[cr.carry] + ' ' + cr.planks : 'tay không') + (s.mode === 'orders' ? ` · còn ${left} · ${clockText(s.timeLeft)}` : ''); const pw = TOUCH ? 430 : 460, px0 = TOUCH ? W / 2 - 250 : W / 2 - 230; panel(px0, 14, pw, 40, 14); text(tt, px0 + pw / 2, 34, 18, left < 0 ? COL.red : COL.ink, 'center', '700'); }
   panel(W / 2 - (TOUCH ? 230 : 440), 640, TOUCH ? 460 : 880, 66, 18);
   text(cr ? 'Đang xây nhà bằng tay (bản thử)' : 'Bạn đang tham quan nhà', W / 2, 662, 21, COL.ink, 'center', '700');
   text(cr && !TOUCH ? 'WASD đi · F lấy/đặt · E hoặc nhấp: gõ búa · X: gỡ · Space: nhảy · T/Esc ra' : TOUCH ? 'Cần bên trái để đi · kéo để nhìn quanh' : 'WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · T/Esc ra', W / 2, 688, 15, COL.soft);
@@ -1827,9 +1827,9 @@ tcAdd({ c: 'tour', l: 'Cầm / đặt', k: 'KeyF', cls: 'big', pos: 'right:16px;
 tcAdd({ c: 'tour', l: 'Chạy', k: 'ShiftLeft', toggle: true, cls: 'big', pos: 'right:104px;bottom:106px' });
 tcAdd({ c: 'tour', l: 'Thoát', k: 'KeyT', pos: 'right:10px;top:10px;width:72px' });
 tcAdd({ c: 'tour', l: 'Xoay đồ', k: 'KeyR', cls: 'big', pos: 'right:16px;bottom:290px', show: () => !!(state.tour && state.tour.craft && state.tour.held) });
-tcAdd({ c: 'tour', l: 'Nộp nhà', k: 'Enter', pos: 'right:90px;top:60px;width:84px', show: () => !!(state.tour && state.tour.craft && state.mode === 'orders') });
+tcAdd({ c: 'tour', l: 'Nộp nhà', k: 'Enter', pos: 'right:90px;top:66px;width:84px', show: () => !!(state.tour && state.tour.craft && state.mode === 'orders') });
 tcAdd({ c: 'tour', l: 'Gỡ tường', k: 'KeyX', cls: 'big', pos: 'right:16px;bottom:194px', show: () => !!(state.tour && state.tour.craft) });
-tcAdd({ c: 'tour', l: 'Màu sơn', k: 'KeyC', pos: 'right:90px;top:10px;width:84px' });
+tcAdd({ c: 'tour', l: () => state.tour && state.tour.craft ? 'Loại ván' : 'Màu sơn', k: 'KeyC', pos: 'right:90px;top:10px;width:84px' });
 tcAdd({ c: 'tour', l: 'Dừng', k: 'KeyP', pos: 'right:180px;top:10px;width:64px' });
 // pause, review, results
 tcAdd({ c: 'pause', l: 'Tiếp tục', k: 'KeyP', cls: 'wide', pos: 'left:calc(50% - 262px);top:58%;width:160px' });
