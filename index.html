@@ -34,6 +34,8 @@
 <canvas id="game"></canvas>
 <script src="vendor/three.js"></script>
 <script src="config.js"></script>
+<script src="assets/floor_wood.js"></script>
+<script src="assets/wallpaper.js"></script>
 <script>
 'use strict';
 // Nhà Xinh: build a modern house for a client, in an isometric 2.5D diorama, against a clock and a budget.
@@ -283,7 +285,18 @@ function leaf(cx, cy, rx, ry, rot, col) {
   ctx.beginPath(); ctx.ellipse(cx, cy, rx * V.z, ry * V.z, rot, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
   ctx.strokeStyle = 'rgba(30,60,30,0.18)'; ctx.lineWidth = 1; ctx.stroke();
 }
+// The bed on the map is a picture (made with GameAssetStudio, cut to its outline): one for a bed lying along the view's u axis, one along v
+const BED_IMG = {};
+[['u', 'bed_u'], ['v', 'bed_v']].forEach(([k, f]) => { const im = new Image(); im.onload = () => { BED_IMG[k] = im; }; im.src = 'assets/icons/' + f + '.png'; });
+const BED_FIT = { k: 1.12, dx: 0, dy: 6 }; // picture width = footprint width x k; shifted by dx, dy to sit on the diamond
+function drawBedSprite(vx, vy, fv, W, H) {
+  const im = BED_IMG[(fv & 1) ? 'u' : 'v']; if (!im) return false;
+  const c = P(vx + W / 2, vy + H / 2, 0), bot = P(vx + W, vy + H, 0)[1];
+  const w = (W + H) * TW / 2 * V.z * BED_FIT.k, h = w * im.height / im.width;
+  ctx.drawImage(im, c[0] - w / 2 + BED_FIT.dx * V.z, bot - h + BED_FIT.dy * V.z, w, h); return true;
+}
 function drawObj(type, vx, vy, fv, lit, W = 1, H = 1) { // (vx, vy): the footprint's near-origin tile in the view
+  if (type === 'bed' && drawBedSprite(vx, vy, fv, W, H)) return;
   if (type === 'bed') {
     parts(vx, vy, [
       { r: [0.06, 0.94, 0.04, 0.96], h: 8, col: '#a87d52' },
@@ -682,7 +695,11 @@ function drawHouse(B, o) { // both floors of a finished house (the review's 'aft
   drawWorld(B.b0, { ...o, hLift: up ? Math.max(o.lift || 0, 0) : undefined, above: up ? B.b1 : null });
   if (up) drawWorld(B.b1, o);
 }
+// Picture icons made with GameAssetStudio (assets/icons/<piece>.png); a piece with no picture, or one not loaded yet, is drawn by hand as before
+const ICON_IMG = {};
+['sofa', 'bed', 'lamp', 'tv'].forEach(k => { const im = new Image(); im.onload = () => { ICON_IMG[k] = im; }; im.src = 'assets/icons/' + k + '.png'; });
 function drawIcon(type, cx, cy) { // a small picture of one piece, for the palette and the figures scene
+  if (ICON_IMG[type]) { const s = 54; ctx.drawImage(ICON_IMG[type], cx - s / 2, cy - s / 2 - 3, s, s); return; }
   if (type === 'more') { // the last of the other furniture you chose, with a small arrow
     drawIcon(state && state.extra || 'tv', cx, cy); ctx.fillStyle = COL.soft; ctx.beginPath(); ctx.moveTo(cx - 6, cy + 24); ctx.lineTo(cx + 6, cy + 24); ctx.lineTo(cx, cy + 31); ctx.closePath(); ctx.fill(); return;
   }
@@ -746,6 +763,12 @@ function fpInit() { // made on the first tour; false when this browser has no We
       floorMat: new THREE.MeshLambertMaterial({ map: floorTex }),
       glass: new THREE.MeshBasicMaterial({ color: 0xbfe3f5, transparent: true, opacity: 0.28, side: THREE.DoubleSide, fog: false }),
     });
+    if (window.TEX_FLOOR_WOOD) { // the picture of wood planks replaces the drawn floor once it has loaded
+      const im = new Image(); im.onload = () => {
+        const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
+        FP.floorMat.map = t; FP.floorMat.needsUpdate = true;
+      }; im.src = window.TEX_FLOOR_WOOD;
+    }
     scene.add(cam); fpHands(); // the camera is in the scene so its hands are lit like the room
     const tvc = document.createElement('canvas'); tvc.width = 160; tvc.height = 90; const tvTex = new THREE.CanvasTexture(tvc); tvTex.colorSpace = THREE.SRGBColorSpace;
     FP.tvc = tvc; FP.tvTex = tvTex; FP.tvMat = new THREE.MeshBasicMaterial({ map: tvTex });
@@ -754,6 +777,28 @@ function fpInit() { // made on the first tour; false when this browser has no We
   return FP.ok;
 }
 const fpMat = (col, extra) => { const k = col + (extra ? JSON.stringify(extra) : ''); return FP.mats[k] || (FP.mats[k] = new THREE.MeshLambertMaterial(Object.assign({ color: col }, extra))); };
+// Wallpaper: the walls (and the coat of paint on them) show a pattern that follows the world, not each box, so it runs on across the wall parts.
+// The paint colour multiplies the pattern. The picture arrives a moment after the first build, so it is swapped into one shared texture.
+const WALLPAPER_SCALE = 0.5; // the pattern repeats every 2 m
+function fpWallTex() {
+  if (FP.wallTex) return FP.wallTex;
+  const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4);
+  const t = FP.wallTex = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (window.TEX_WALLPAPER) { const im = new Image(); im.onload = () => { t.image = im; t.anisotropy = 4; t.needsUpdate = true; }; im.src = window.TEX_WALLPAPER; }
+  return t;
+}
+function fpWallMat(col) { // like fpMat(col), with the wallpaper pattern
+  const k = 'wp' + col; if (FP.mats[k]) return FP.mats[k];
+  const m = FP.mats[k] = new THREE.MeshLambertMaterial({ color: col, map: fpWallTex() });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.wpScale = { value: WALLPAPER_SCALE };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpPos; varying vec3 vWpN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWpPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWpN = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpPos; varying vec3 vWpN; uniform float wpScale;')
+      .replace('#include <map_fragment>', 'vec3 wn = abs(vWpN); vec2 wuv = (wn.x > wn.z ? vec2(vWpPos.z, vWpPos.y) : vec2(vWpPos.x, vWpPos.y)) * wpScale; diffuseColor *= texture2D(map, wuv);');
+  };
+  return m;
+}
 function fpPiece(t, on, key) { // one piece of furniture, facing -Z (its head or back end), standing on y = 0; key: where it stands, so a door keeps its swing between rebuilds
   const g = new THREE.Group();
   const b = (w, h, d, x, y, z, col, par = g) => { const m = new THREE.Mesh(FP.box, fpMat(col)); m.scale.set(w, h, d); m.position.set(x, y, z); par.add(m); return m; };
@@ -866,14 +911,25 @@ function fpBuild(S0, S1) { // the house as 3D floors; also the boxes the visitor
   if (up) fpLevel(g, S1, 1, null, S0);
   g.updateMatrixWorld(true); // so the crosshair can find the walls
 }
+const FLOOR_UV = 0.5; // the wood picture covers 2 m of floor
+function fpFloorGeo(x, y) { // a floor tile whose picture continues into the next tile (cached, so a rebuild makes none)
+  const k = FP.floorGeo || (FP.floorGeo = {}), key = x + ',' + y; if (k[key]) return k[key];
+  const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv, p = g.attributes.position;
+  for (let n = 0; n < uv.count; n++) uv.setXY(n, (x + 0.5 + p.getX(n)) * FLOOR_UV, (y + 0.5 - p.getY(n)) * FLOOR_UV);
+  return (k[key] = g);
+}
 function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
   const an = analyze(S), H = WALL_H, T = WALL_T, yo = lv * FLOOR_H, rects = FP.rects[lv];
   const bx = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(FP.box, mat); m.scale.set(w, h, d); m.position.set(x, y + yo, z); g.add(m); return m; };
-  const wall = fpMat('#f6f1e7'), frame = fpMat('#3d4047'), wood = fpMat('#c79a68'), roof = fpMat('#464951'), ceil = fpMat('#f8f3eb', { emissive: 0x6b6459 });
+  const wall = fpWallMat('#f6f1e7'), frame = fpMat('#3d4047'), wood = fpMat('#c79a68'), roof = fpMat('#464951'), ceil = fpMat('#f8f3eb', { emissive: 0x6b6459 });
   const like = (x, y) => x >= 0 && y >= 0 && x < N && y < N && S.struct[y * N + x] !== '';
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, cx = x + 0.5, cz = y + 0.5;
-    if (S.ground[i]) { const m = new THREE.Mesh(FP.plane, FP.floorMat); m.rotation.x = -Math.PI / 2; m.position.set(cx, yo + 0.01, cz); g.add(m); }
+    let floored = !!S.ground[i]; // a wall or door tile gets floor under it when floor lies beside it, so no lawn shows by the foot of the wall
+    if (!floored && S.struct[i]) for (let dy = -1; dy <= 1 && !floored; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const a = x + dx, b2 = y + dy; if (a >= 0 && b2 >= 0 && a < N && b2 < N && S.ground[b2 * N + a]) { floored = true; break; }
+    }
+    if (floored) { const m = new THREE.Mesh(fpFloorGeo(x, y), FP.floorMat); m.rotation.x = -Math.PI / 2; m.position.set(cx, yo + 0.01, cz); g.add(m); }
     let covered = !!an.encl[i]; // the roof covers the rooms and the wall tiles around them
     if (!covered && S.struct[i]) {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -924,7 +980,7 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
         const col = S.paint[i + ':' + sd]; if (!col) continue;
         const nx = [0, 1, 0, -1][sd], nz = [-1, 0, 1, 0][sd];
         const lo = (nz ? Wn : Nn) ? -0.5 : -T / 2, hi = (nz ? E : Sn) ? 0.5 : T / 2;
-        const pl = new THREE.Mesh(FP.plane, fpMat(col)); pl.scale.set(hi - lo, H, 1);
+        const pl = new THREE.Mesh(FP.plane, fpWallMat(col)); pl.scale.set(hi - lo, H, 1);
         pl.position.set(cx + nx * (T / 2 + 0.004) + (nz ? (lo + hi) / 2 : 0), yo + H / 2, cz + nz * (T / 2 + 0.004) + (nx ? (lo + hi) / 2 : 0));
         pl.rotation.y = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][sd]; g.add(pl);
       }

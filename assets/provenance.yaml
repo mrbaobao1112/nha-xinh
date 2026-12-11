@@ -16,3 +16,43 @@
   tool: "esbuild 0.28.2, one plain script for play from a file"
   date: 2026-11-26
   ships: true
+- path: assets/icons/sofa.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/bed.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/lamp.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/tv.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/bed_u.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout), cropped to outline"
+  date: 2026-12-11
+  ships: true
+- path: assets/icons/bed_v.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout), cropped to outline"
+  date: 2026-12-11
+  ships: true
+- path: assets/floor_wood.js
+  origin: ai
+  tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), resized to 512 px and packed as a data URI"
+  date: 2026-12-11
+  ships: true
+- path: assets/wallpaper.js
+  origin: ai
+  tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), made grey, resized to 512 px and packed as a data URI"
+  date: 2026-12-11
+  ships: true
