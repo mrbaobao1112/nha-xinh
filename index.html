@@ -46,7 +46,7 @@ const CONTROLS = [
   'Chuột hoặc phím mũi tên: chọn ô',
   'Click hoặc Space: đặt (giữ và kéo để xây dài)',
   'R hoặc chuột phải: xoay đồ · Q / E: xoay góc nhìn',
-  'Z: hoàn tác · V: xem nhà · T: tham quan nhà · Enter: nộp nhà',
+  'Z: hoàn tác · V: xem nhà · T: tham quan · H: xây tay (thử) · Enter: nộp',
   'P: tạm dừng · M: tắt tiếng',
 ];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
@@ -845,9 +845,17 @@ function fpTvFrame(t) { // the picture on a television that is switched on
   g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect((Math.sin(t * 1.3) * 0.5 + 0.5) * (w - 30), 10 + (Math.sin(t * 2.1) * 0.5 + 0.5) * 50, 30, 20);
   FP.tvTex.needsUpdate = true;
 }
+function fpMask(S, m) { // a board without the pieces still waiting to be built by hand
+  if (!m) return S; let o = S;
+  if (m.p.size || m.o.size) o = { ...o, struct: o.struct.map((v, i) => m.p.has(i) || m.o.has(i) ? '' : v) };
+  if (m.f.size) o = { ...o, ground: o.ground.map((v, i) => m.f.has(i) ? 0 : v) };
+  if (m.q.size) { const hide = new Set(); m.q.forEach((tl, a) => { hide.add(a); if (tl >= 0) hide.add(tl); }); o = { ...o, obj: o.obj.map((v, i) => hide.has(i) ? null : v) }; }
+  return o === S ? S : { ...o, _an: null, _anRev: -1 };
+}
 function fpBuild(S0, S1) { // the house as 3D floors; also the boxes the visitor walks around, per floor
+  const cm = state && state.craftMask; if (cm) { S0 = fpMask(S0, cm[0]); S1 = fpMask(S1, cm[1]); } // hands-on building: what is not built yet is left out
   const g = FP.world; while (g.children.length) g.remove(g.children[0]);
-  FP.doors = []; FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0;
+  FP.doors = []; FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.openMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0;
   const up = hasUpper(S1); FP.ground1 = up ? S1.ground : new Uint8Array(N * N);
   fpLevel(g, S0, 0, up ? S1 : null, S0);
   if (up) fpLevel(g, S1, 1, null, S0);
@@ -917,6 +925,7 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
       }
       continue;
     }
+    const n0 = g.children.length; // the parts of this door or window, so the crosshair can find it
     const alongX = E || Wn || !(Nn || Sn); // which way the wall runs through this door or window
     const ab = (len, y0, y1, off, mat) => alongX ? bx(len, y1 - y0, T, cx + off, (y0 + y1) / 2, cz, mat) : bx(T, y1 - y0, len, cx, (y0 + y1) / 2, cz + off, mat);
     if (t === 'door') {
@@ -932,11 +941,15 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
       if (big) ab(0.04, sill, top, 0, frame);
       rects.push(alongX ? [cx - 0.5, cz - 0.15, cx + 0.5, cz + 0.15] : [cx - 0.15, cz - 0.5, cx + 0.15, cz + 0.5]);
     }
+    for (let k = n0; k < g.children.length; k++) { const m = g.children[k]; if (m.isMesh) { m.userData.open = i; FP.openMeshes[lv].push(m); } }
   }
   for (const r of an.roomPts.slice(0, 3)) { // a ceiling light and a warm glow in each room
     const lamp = new THREE.Mesh(FP.cyl, fpMat("#fff6dc", { emissive: 0xffe9b0 })); lamp.scale.set(0.24, 0.03, 0.24); lamp.position.set(r.cx, yo + H - 0.015, r.cy); g.add(lamp);
     const l = new THREE.PointLight(0xffe2b0, 2, 0, 2); l.position.set(r.cx, yo + 1.9, r.cy); g.add(l);
   }
+}
+function fpAir(px, pz) { // thin air on the second floor: past its edge, where a hop can carry you down
+  return px > RAD && pz > RAD && px < N - RAD && pz < N - RAD && !FP.ground1[Math.floor(pz) * N + Math.floor(px)] && !FP.stairs.some(r => px > r.rect[0] && px < r.rect[2] && pz > r.rect[1] && pz < r.rect[3]);
 }
 function fpBlocked(px, pz, lv) { // does a visitor of radius RAD at (px, pz), on floor lv, touch a wall, a piece of furniture, a rail or the edge of the lot
   if (px < RAD || pz < RAD || px > N - RAD || pz > N - RAD) return true;
@@ -956,7 +969,7 @@ function startTour(d) { // the visitor starts on the lawn outside the front door
 function endTour() { // leaving: anything still in the hands goes back where it was picked up
   const s = state, t = s.tour; if (!t) return;
   landDrop(t); // a piece still in the air lands where it was thrown
-  if (t.held) {
+  if (t.held && !t.held.craft) {
     const B = t.held.lv ? s.b2 : s.b, free = k => !B.obj[k] && !B.struct[k] && !(t.held.lv && isHole(s.b, k)) && (!t.held.lv || analyze(s.b).encl[k] || s.b.struct[k]);
     let i = t.held.from;
     if (!free(i)) { // that spot has been taken: the nearest free tile
@@ -966,6 +979,8 @@ function endTour() { // leaving: anything still in the hands goes back where it 
     }
     if (i >= 0) { B.obj[i] = { t: t.held.t, r: t.held.r, on: t.held.on }; B.rev++; }
   }
+  if (t.craft) craftDiscard(t);
+  if (t.craft) { t.crafts.forEach(c => FP.scene.remove(c.group)); if (FP.hammer) FP.hammer.visible = false; s.craftMask = null; } // the 2D house was never changed: leaving drops the unfinished work
   fpHold(null); s.tour = null; document.exitPointerLock && document.exitPointerLock();
 }
 function fpHands() { // two arms in the camera's view: coat sleeves, cuffs, hands with fingers and a thumb
@@ -984,14 +999,29 @@ function fpHands() { // two arms in the camera's view: coat sleeves, cuffs, hand
   FP.armL = arm(-1); FP.armR = arm(1);
   FP.carry = new THREE.Group(); FP.carry.position.set(0.2, -0.3, -0.62); FP.cam.add(FP.carry);
 }
-function fpHold(type) { // what the right hand carries
+function fpHold(type, n = 1, kind = 'wall') { // what the right hand carries
   if (!FP.carry) return;
   while (FP.carry.children.length) FP.carry.remove(FP.carry.children[0]);
   if (!type) return;
-  const p = fpPiece(type); p.scale.setScalar(type === 'lamp' ? 0.3 : 0.55); let ro = 2000;
+  if (type === 'plank' && kind !== 'wall') { fpHoldMaterial(kind, n); return; }
+  if (type === 'plank') { // a stack of boards, up to n
+    for (let k = 0; k < n; k++) { const m = new THREE.Mesh(FP.box, new THREE.MeshLambertMaterial({ color: k % 2 ? '#d2a672' : '#e0b784', depthTest: false })); m.scale.set(0.3, 0.035, 0.55); m.position.set(0.1, -0.1 + k * 0.045, 0.02); m.rotation.set(0.25, 0.15 + k * 0.03, 0.05); m.renderOrder = 2000 + k; FP.carry.add(m); }
+    return;
+  }
+  const p = fpPiece(type); p.scale.setScalar(type === 'lamp' ? 0.3 : BIG[type] ? 0.3 : 0.55); let ro = 2000;
   p.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.depthTest = false; o.renderOrder = ro++; } });
   FP.carry.add(p);
 }
+function fpHoldMaterial(kind, n) { // floor tiles, door leaves or window frames in the hand
+  const mk = (w, hh, d, x, y, z, col, op) => { const m = new THREE.Mesh(FP.box, new THREE.MeshLambertMaterial({ color: col, depthTest: false, transparent: !!op, opacity: op || 1 })); m.scale.set(w, hh, d); m.position.set(x, y, z); m.renderOrder = 2000 + FP.carry.children.length; FP.carry.add(m); };
+  for (let k = 0; k < n; k++) {
+    if (kind === 'floor') mk(0.36, 0.03, 0.36, 0.1 + (k % 2) * 0.01, -0.12 + k * 0.04, 0.02, k % 2 ? '#cdb690' : '#dcc7a4');
+    else if (kind === 'door') { const x = 0.0 + k * 0.1; mk(0.26, 0.6, 0.045, x, -0.02, 0.0, '#a9743f'); mk(0.03, 0.03, 0.03, x + 0.08, -0.04, 0.03, '#e6c35a'); }
+    else { const big = kind === 'bigwindow', w = big ? 0.3 : 0.26, hh = big ? 0.5 : 0.3, x = k * 0.1; mk(w, hh, 0.04, x, 0, 0, '#7a5a3a'); mk(w - 0.06, hh - 0.06, 0.05, x, 0, 0.002, '#bfe6f7', 0.7); mk(0.02, hh - 0.06, 0.055, x, 0, 0.004, '#7a5a3a'); }
+  }
+}
+const CRAFT_ITEM = { wall: 'ván tường', floor: 'tấm sàn', door: 'cánh cửa', window: 'khung cửa sổ', bigwindow: 'khung cửa sổ lớn' };
+const CRAFT_COLOR = { wall: '#e0b784', floor: '#d4be98', door: '#a9743f', window: '#9fd3ea', bigwindow: '#8cc8e6' };
 const STORE = { wardrobe: ['tủ áo', 'mở', 'đóng'], fridge: ['tủ lạnh', 'mở', 'đóng'], bookshelf: ['kệ sách', 'rút một cuốn sách ra', 'cất sách vào'] }; // doors and drawers you open with E
 const HOLD_NAME = { plant: 'cây xanh', lamp: 'đèn' };
 const angDiff = (a, b) => ((a - b + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; // the short way round from b to a
@@ -1000,12 +1030,14 @@ const HAND = () => new THREE.Vector3(0.2, -0.3, -0.62); // where the right hand 
 function landDrop(t) { // the thrown piece reaches its tile: it becomes part of the house
   const d = t.drop; if (!d) return; t.drop = null;
   FP.scene.remove(d.mesh); const s = state, S = d.lv ? s.b2 : s.b;
+  if (d.craft) { craftLand(t, d); return; }
   if (!S.obj[d.i] && !S.struct[d.i]) { S.obj[d.i] = { t: d.t, r: d.r, on: d.on }; S.rev++; fpBuild(s.b, s.b2); sfx.place(); }
 }
 function tourCarry() { // F: pick up the plant or lamp you are looking at, or put what you hold down in front of you
   const s = state, t = s.tour, S = t.lv ? s.b2 : s.b;
   if (t.rest) return;
   if (t.drop) landDrop(t); // a second press while something is still in the air: it lands at once
+  if (t.craft && craftCarry(t)) return;
   if (t.held) {
     const tx = Math.floor(t.x - Math.sin(t.yaw) * 1.1), ty = Math.floor(t.z - Math.cos(t.yaw) * 1.1), i = ty * N + tx;
     if (tx < 0 || ty < 0 || tx >= N || ty >= N || S.struct[i] || S.obj[i] || (t.lv && isHole(s.b, i)) || t.y % FLOOR_H > 0.05 || Math.hypot(tx + 0.5 - t.x, ty + 0.5 - t.z) < 0.6) { toast('Không đặt được ở đây'); sfx.err(); return; }
@@ -1022,6 +1054,319 @@ function tourCarry() { // F: pick up the plant or lamp you are looking at, or pu
     t.held = { t: t.aim.t, r: t.aim.r, on: t.aim.on, from: t.aim.i, lv: t.lv }; S.obj[t.aim.i] = null; S.rev++; t.aim = null; fpBuild(s.b, s.b2); fpHold(t.held.t); sfx.tick(); t.reach = 1;
     t.grab = { P0, u: 0 };
   }
+}
+// ---- Hands-on building (prototype): carry boards, set them on the yellow tiles, hammer them in -------------
+const CRAFT_HITS = 3, CRAFT_CARRY = 4, CRAFT_REACH = 3.6;
+function startCraft() { // H in the build view: walk out onto the lot and build the walls you drew, by hand
+  const s = state, S = s.b, pending = new Set();
+  for (let i = 0; i < N * N; i++) if (S.struct[i] === 'wall') pending.add(i);
+  if (!fpInit()) { toast('Thi công bằng tay cần trình duyệt có WebGL'); sfx.err(); return; }
+  const an = analyze(S), free = i => !S.struct[i] && !an.encl[i] && !S.obj[i];
+  let sx = -1, sy = -1;
+  for (let y = N - 1; y >= 0 && sx < 0; y--) for (let d = 0; d < N && sx < 0; d++) for (const x of [(N >> 1) + d, (N >> 1) - d]) if (x >= 0 && x < N && free(y * N + x)) { sx = x; sy = y; break; }
+  if (sx < 0) { toast('Không còn chỗ trống ngoài nhà để đứng'); sfx.err(); return; }
+  let px = sx, py = sy, best = 99;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (free(y * N + x)) { const d = Math.abs(x - sx) + Math.abs(y - sy); if (d >= 2 && d < best) { best = d; px = x; py = y; } }
+  let cx = N >> 1, cy = N >> 1; if (pending.size) { cx = 0; cy = 0; pending.forEach(i => { cx += i % N; cy += (i / N) | 0; }); cx = Math.round(cx / pending.size); cy = Math.round(cy / pending.size); }
+  let kx = px, ky = py, kb = 99; // the crate of furniture stands a few steps from the boards
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (free(y * N + x)) { const dp = Math.abs(x - px) + Math.abs(y - py), ds = Math.abs(x - sx) + Math.abs(y - sy); if (dp >= 5 && ds >= 2 && dp + ds < kb) { kb = dp + ds; kx = x; ky = y; } }
+  s.craftMask = [null, null];
+  const c0 = craftMakeLevel(0, { x: px + 0.5, z: py + 0.5 }, { x: kx + 0.5, z: ky + 0.5 }), c1 = craftMakeLevel(1, { x: -99, z: -99 }, { x: -99, z: -99 });
+  startTour({ outT: [sx, sy], i: cy * N + cx });
+  const t = s.tour;
+  if (!FP.hammer) { // the left hand holds a hammer
+    const h = new THREE.Group(); let ro = 1500;
+    const mk = (w, hh, d, x, y, z, col) => { const m = new THREE.Mesh(FP.box, new THREE.MeshLambertMaterial({ color: col, depthTest: false })); m.scale.set(w, hh, d); m.position.set(x, y, z); m.renderOrder = ro++; h.add(m); };
+    mk(0.035, 0.035, 0.42, 0, 0, -0.78, '#8d6641'); mk(0.15, 0.085, 0.09, 0, 0, -1.0, '#6b7078'); mk(0.04, 0.09, 0.1, -0.075, 0, -1.0, '#4a4f56');
+    FP.armL.add(h); FP.hammer = h;
+  }
+  FP.hammer.visible = true;
+  t.crafts = [c0, c1]; t.craft = c0; const allN = craftLeft(t); c0.total = allN; c1.total = allN; // both floors share one tally
+  toast('Xây tay: lấy ván ở đống gỗ (F), đặt xuống đất (F), gõ búa (E hoặc nhấp). C: đổi loại. X: gỡ' + (s.mode === 'orders' ? '. Phần chưa thi công sẽ KHÔNG tính khi nộp (Enter: nộp nhà)' : '')); s.msgT = 6;
+}
+function craftMakeLevel(lv, pile, crate) { // one floor's share of the hands-on work: what is drawn and not yet built, its marks, boards and ghost
+  const s = state, S = lv ? s.b2 : s.b, yo = lv * FLOOR_H, pending = new Set();
+  for (let i = 0; i < N * N; i++) if (S.struct[i] === 'wall') pending.add(i);
+  const pendingF = new Set(); for (let i = 0; i < N * N; i++) if (S.ground[i]) pendingF.add(i);
+  const pendingP = new Map(), pTile = new Map(); // furniture drawn in the plan: anchor tile -> { t, r, tail }
+  for (let i = 0; i < N * N; i++) { const ob = S.obj[i]; if (ob && ob.head === undefined) { pendingP.set(i, { t: ob.t, r: ob.r, tail: ob.tail === undefined ? -1 : ob.tail }); pTile.set(i, i); if (ob.tail !== undefined) pTile.set(ob.tail, i); } }
+  const pendingO = new Map(); for (let i = 0; i < N * N; i++) if (OPENINGS.includes(S.struct[i])) pendingO.set(i, S.struct[i]);
+  const pendingQ = new Map([...pendingP].map(([a, p]) => [a, p.tail]));
+  s.craftMask[lv] = { p: pending, f: pendingF, o: pendingO, q: pendingQ };
+  const g = new THREE.Group(); g.position.y = yo; FP.scene.add(g); g.updateMatrixWorld(true);
+  const yellow = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.4, depthWrite: false, fog: false });
+  const edge = new THREE.LineBasicMaterial({ color: 0xffc23a, transparent: true, opacity: 0.55 }), eg = new THREE.EdgesGeometry(FP.box), marks = {};
+  pending.forEach(i => {
+    const m = new THREE.Group(); m.position.set(i % N + 0.5, 0, ((i / N) | 0) + 0.5);
+    const pl = new THREE.Mesh(FP.plane, yellow); pl.rotation.x = -Math.PI / 2; pl.position.y = 0.03; pl.scale.set(0.94, 0.94, 1); m.add(pl);
+    const ln = new THREE.LineSegments(eg, edge); ln.scale.set(0.96, WALL_H, 0.96); ln.position.y = WALL_H / 2; m.add(ln); g.add(m); marks[i] = m;
+  });
+  const yellowF = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.42, depthWrite: false, fog: false }), fmarks = {};
+  pendingF.forEach(i => { const pl = new THREE.Mesh(FP.plane, yellowF); pl.rotation.x = -Math.PI / 2; pl.position.set(i % N + 0.5, 0.025, ((i / N) | 0) + 0.5); pl.scale.set(0.9, 0.9, 1); g.add(pl); fmarks[i] = pl; });
+  const blueO = new THREE.MeshBasicMaterial({ color: 0x6ab7ff, transparent: true, opacity: 0.5, depthWrite: false, fog: false }), omarks = {};
+  pendingO.forEach((ty, i) => { const m = new THREE.Group(); m.position.set(i % N + 0.5, 0, ((i / N) | 0) + 0.5); const pl = new THREE.Mesh(FP.plane, blueO); pl.rotation.x = -Math.PI / 2; pl.position.y = 0.035; pl.scale.set(0.94, 0.94, 1); m.add(pl); const ln = new THREE.LineSegments(eg, edge); ln.scale.set(0.96, 0.05, 0.96); ln.position.y = ty === 'door' ? 2.0 : 1.5; m.add(ln); g.add(m); omarks[i] = m; });
+  const purple = new THREE.MeshBasicMaterial({ color: 0xb48cff, transparent: true, opacity: 0.5, depthWrite: false, fog: false }), pmarks = {};
+  pendingP.forEach((p, a) => { const m = new THREE.Group(); [a, p.tail].forEach(k => { if (k < 0) return; const pl = new THREE.Mesh(FP.plane, purple); pl.rotation.x = -Math.PI / 2; pl.position.set(k % N + 0.5, 0.04, ((k / N) | 0) + 0.5); pl.scale.set(0.9, 0.9, 1); m.add(pl); }); g.add(m); pmarks[a] = m; });
+  if (!lv) { // the crate of furniture and the pile of boards stand on the lawn
+    const cr = new THREE.Group(); cr.position.set(crate.x, 0, crate.z);
+    const cb = new THREE.Mesh(FP.box, fpMat('#8a6a4a')); cb.scale.set(0.9, 0.6, 0.9); cb.position.y = 0.3; cr.add(cb);
+    const ct = new THREE.Mesh(FP.box, fpMat('#b48cff')); ct.scale.set(0.76, 0.04, 0.76); ct.position.y = 0.62; cr.add(ct); g.add(cr);
+    const pg = craftPileMesh(); pg.position.set(pile.x, 0, pile.z); g.add(pg);
+  }
+  const ghost = new THREE.Mesh(FP.box, new THREE.MeshBasicMaterial({ color: 0x6bdc8c, transparent: true, opacity: 0.45, depthWrite: false, fog: false })); ghost.visible = false; g.add(ghost);
+  let pileMesh = null; if (lv) { pileMesh = craftPileMesh(); pileMesh.visible = false; g.add(pileMesh); } // the second floor's boards appear beside the top of the stairs
+  return { lv, pileMesh, pileRev: -1, yo, pending, pendingF, fmarks, carry: 'wall', pendingO, omarks, pendingP, pendingQ, pTile, pmarks, crate, nearCrate: false, pick: 0, aimPiece: -1, mode: 'wall', total: 0, target: -1, aimOpen: -1, extra: 0, pulls: {}, aimWall: -1, aimFloor: -1, hitMode: 'build', placed: {}, planks: 0, pile, group: g, marks, ghost, swing: 0, hitAt: -1, aimPlaced: -1, aimTile: -1, nearPile: false, board: S };
+}
+function craftPileMesh() { // a stack of boards on a little pallet
+  const g = new THREE.Group(), pal = new THREE.Mesh(FP.box, fpMat('#8a6a4a')); pal.scale.set(1.2, 0.05, 0.6); pal.position.y = 0.025; g.add(pal);
+  for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(FP.box, fpMat(k % 2 ? '#d2a672' : '#e0b784')); b.scale.set(1.1, 0.07, 0.45); b.position.set((k % 3 - 1) * 0.03, 0.09 + k * 0.075, 0); b.rotation.y = k * 0.14; g.add(b); }
+  return g;
+}
+function craftUpperPile(c) { // floor 2 has no lawn: its pile stands on the landing at the top of the stairs you built
+  const S = state.b, c0 = state.tour.crafts[0]; if (c.pileRev === S.rev) return; c.pileRev = S.rev;
+  let L = -1;
+  for (let i = 0; i < N * N && L < 0; i++) { const ob = S.obj[i]; if (ob && ob.t === 'stairs' && ob.tail !== undefined && !c0.pendingP.has(i)) L = stairsInfo(S, i).landing; }
+  if (L < 0) { c.pile = { x: -99, z: -99 }; c.pileMesh.visible = false; return; }
+  c.pile = { x: L % N + 0.5, z: ((L / N) | 0) + 0.5 }; c.pileMesh.position.set(c.pile.x, 0, c.pile.z); c.pileMesh.visible = true;
+}
+const CRAFT_SHARED = ['planks', 'carry', 'mode', 'pick'];
+function craftSwitch(t, lv) { // you went up or down the stairs: the work on that floor takes over, what is in your hands comes along
+  const from = t.craft, to = t.crafts[lv]; if (!to || from === to) return;
+  CRAFT_SHARED.forEach(k => { to[k] = from[k]; }); from.ghost.visible = false; from.swing = 0; from.hitAt = -1; t.craft = to;
+  toast(lv ? 'Tầng 2: xây ở trên này (ván mang theo từ dưới lên)' : 'Tầng 1'); state.msgT = 2;
+}
+function craftLeft(t) { return t.crafts.reduce((n, c) => n + c.pending.size + c.pendingF.size + c.pendingO.size + c.pendingP.size, 0); }
+function craftSupport(c, i) { // the second floor only stands on what the first floor has built: a wall or a room, never the stairs' opening
+  if (!c.lv) return true; const m = fpMask(state.b, state.craftMask[0]), an = analyze(m);
+  return !!(an.encl[i] || m.struct[i]) && !isHole(m, i);
+}
+function craftAlongX(c, i) { // which way a board lies: along the wall it joins
+  const x = i % N, w = j => c.board.struct[j] === 'wall';
+  return (x > 0 && w(i - 1)) || (x < N - 1 && w(i + 1)) || !((i >= N && w(i - N)) || (i < N * (N - 1) && w(i + N)));
+}
+const CRAFT_FLOOR_HITS = 2, OPENINGS = ['door', 'window', 'bigwindow'], CRAFT_MODES = ['wall', 'floor', 'door', 'window', 'bigwindow'];
+const CRAFT_NAME = { wall: 'TƯỜNG', floor: 'SÀN', door: 'CỬA RA VÀO', window: 'CỬA SỔ', bigwindow: 'CỬA SỔ LỚN' };
+const craftHitsFor = k => k === 'wall' ? CRAFT_HITS : CRAFT_FLOOR_HITS;
+function craftKind(c, i) { // a drawn tile takes its own kind of board; any other tile follows the C setting
+  if (c.pendingO.has(i) && !c.pending.has(i) && !c.pendingF.has(i)) return c.pendingO.get(i);
+  if (c.pending.has(i) && !c.pendingF.has(i)) return 'wall';
+  if (c.pendingF.has(i) && !c.pending.has(i)) return 'floor';
+  return c.planks > 0 ? c.carry : c.mode; // free ground: what is in your hands
+}
+function craftMode(t) { // C: what a board on free ground becomes
+  const c = t.craft; if (!c) return; c.mode = CRAFT_MODES[(CRAFT_MODES.indexOf(c.mode) + 1) % CRAFT_MODES.length];
+  if (c.planks > 0 && c.carry !== c.mode) { toast('Đã chọn ' + CRAFT_NAME[c.mode] + ' · ra đống gỗ bấm F để đổi (đang cầm ' + CRAFT_ITEM[c.carry] + ')'); sfx.tick(); state.msgT = 2.6; return; }
+  toast('Đang đặt: ' + CRAFT_NAME[c.mode] + (OPENINGS.includes(c.mode) ? ' (nhìn vào một đoạn tường đã xây)' : '') + ' · ô màu trong bản vẽ tự nhận đúng loại'); sfx.tick(); state.msgT = 2.6;
+}
+function craftCanPlace(c, t, i) { // a board may go on any free tile of the lot, but not under your own feet
+  const S = c.board; if (i < 0 || c.placed[i]) return false;
+  if (c.lv && !craftSupport(c, i)) return false;
+  if (c.planks > 0 && craftKind(c, i) !== c.carry) return false; // a marked tile wants its own kind of piece
+  if (Math.floor(c.crate.x) + Math.floor(c.crate.z) * N === i && !c.pendingF.has(i)) return false;
+  if (OPENINGS.includes(craftKind(c, i))) return c.pendingO.has(i) || (S.struct[i] === 'wall' && !c.pending.has(i));
+  if (craftKind(c, i) === 'floor') return c.pendingF.has(i) || (!S.ground[i] && S.struct[i] !== 'wall' && !c.pending.has(i));
+  if (c.pending.has(i)) return true;
+  if (S.struct[i] || S.obj[i]) return false;
+  return !(Math.floor(t.x) + Math.floor(t.z) * N === i) && !(Math.floor(c.pile.x) + Math.floor(c.pile.z) * N === i);
+}
+function craftShape(c, i, kind) { // size and height of the board for a kind of piece
+  const ax = craftAlongX(c, i), on = (l, h, th) => ax ? [l, h, th] : [th, h, l];
+  if (kind === 'floor') return { s: [0.96, 0.07, 0.96], y: 0.05 };
+  if (kind === 'door') return { s: on(0.9, 2.0, 0.36), y: 1.0 };
+  if (kind === 'window') return { s: on(0.9, 1.1, 0.36), y: 1.55 };
+  if (kind === 'bigwindow') return { s: on(0.9, 1.95, 0.36), y: 1.325 };
+  return { s: ax ? [0.98, 2.4, 0.2] : [0.2, 2.4, 0.98], y: 1.2 };
+}
+function craftUpdate(dt, t) { // the hammer swing, what you are looking at, and the ghost board
+  const c = t.craft; if (c.lv) craftUpperPile(c);
+  if (c.swing > 0) { const before = c.swing; c.swing = Math.max(0, c.swing - dt / 0.32); if (before > 0.45 && c.swing <= 0.45 && c.hitAt >= 0) { const i = c.hitAt; c.hitAt = -1; if (c.hitMode.startsWith('pull')) craftPullHit(t, i, c.hitMode); else craftHit(t, i); } }
+  for (const k in c.placed) { const p = c.placed[k]; if (p.wob > 0) { p.wob = Math.max(0, p.wob - dt); p.mesh.position.x = p.bx + (p.wob ? Math.sin(p.wob * 90) * p.wob * 0.12 : 0); } }
+  const cp = Math.cos(t.pitch), fx = -Math.sin(t.yaw) * cp, fy = Math.sin(t.pitch), fz = -Math.cos(t.yaw) * cp;
+  const oy = t.y + t.eye + (t.jy || 0), o = new THREE.Vector3(t.x, oy, t.z);
+  c.aimPlaced = -1; c.aimTile = -1;
+  const boards = Object.values(c.placed).map(p => p.mesh);
+  if (boards.length) { const hit = new THREE.Raycaster(o, new THREE.Vector3(fx, fy, fz), 0, CRAFT_REACH).intersectObjects(boards, false)[0]; if (hit) c.aimPlaced = hit.object.userData.tile; }
+  if (fy < -0.03) { const d = (oy - c.yo) / -fy; if (d <= CRAFT_REACH + 0.6) { const tx = Math.floor(t.x + fx * d), tz = Math.floor(t.z + fz * d); if (tx >= 0 && tz >= 0 && tx < N && tz < N) c.aimTile = tz * N + tx; } }
+  c.aimWall = -1;
+  if (FP.wallMeshes[c.lv].length) { const hit = new THREE.Raycaster(o, new THREE.Vector3(fx, fy, fz), 0, CRAFT_REACH).intersectObjects(FP.wallMeshes[c.lv], false)[0]; if (hit && c.board.struct[hit.object.userData.tile] === 'wall') c.aimWall = hit.object.userData.tile; }
+  c.aimOpen = -1;
+  if (FP.openMeshes[c.lv].length) { const hit = new THREE.Raycaster(o, new THREE.Vector3(fx, fy, fz), 0, CRAFT_REACH).intersectObjects(FP.openMeshes[c.lv], false)[0]; if (hit && OPENINGS.includes(c.board.struct[hit.object.userData.open])) c.aimOpen = hit.object.userData.open; }
+  c.target = OPENINGS.includes(c.planks > 0 ? c.carry : c.mode) && c.aimWall >= 0 && !c.pending.has(c.aimWall) ? c.aimWall : c.aimTile; // a door or window goes into a wall you look at
+  const ok = c.planks > 0 && craftCanPlace(c, t, c.target);
+  c.ghost.visible = ok;
+  c.aimFloor = -1; if (c.aimTile >= 0 && c.aimWall < 0 && c.aimOpen < 0 && c.board.ground[c.aimTile] && !c.pendingF.has(c.aimTile)) c.aimFloor = c.aimTile;
+  if (ok) { const i = c.target, sh = craftShape(c, i, craftKind(c, i)); c.ghost.scale.set(...sh.s); c.ghost.position.set(i % N + 0.5, sh.y, ((i / N) | 0) + 0.5); }
+  c.nearCrate = Math.hypot(t.x - c.crate.x, t.z - c.crate.z) < 1.8;
+  c.aimPiece = -1; { const k = c.aimTile; if (k >= 0 && c.aimWall < 0 && c.aimOpen < 0 && c.board.obj[k] && !c.pTile.has(k)) c.aimPiece = c.board.obj[k].head === undefined ? k : c.board.obj[k].head; }
+  if (c.aimPiece >= 0) c.aimFloor = -1;
+  if (t.held && t.held.craft) { // a ghost of the furniture where it would stand
+    const sp = c.nearCrate ? null : craftPieceSpot(c, t, t.held); c.ghost.visible = !!sp;
+    if (sp) { const ax = sp.i % N + 0.5, az = ((sp.i / N) | 0) + 0.5, bx2 = sp.j >= 0 ? sp.j % N + 0.5 : ax, bz2 = sp.j >= 0 ? ((sp.j / N) | 0) + 0.5 : az; c.ghost.scale.set(Math.abs(bx2 - ax) + 0.94, 0.5, Math.abs(bz2 - az) + 0.94); c.ghost.position.set((ax + bx2) / 2, 0.25, (az + bz2) / 2); }
+  }
+  c.nearPile = Math.hypot(t.x - c.pile.x, t.z - c.pile.z) < 2.2;
+}
+function craftDiscard(t) { // in an order, only what you built by hand counts: the drawn pieces you never got to are taken off the plan
+  const s = state; if (s.mode !== 'orders') return; let n = 0, any = false;
+  t.crafts.forEach(c => {
+    const S = c.board, ch = [], set = (layer, i, next) => { ch.push({ layer, i, prev: S[layer][i], next, lv: c.lv }); S[layer][i] = next; };
+    const held = i => !c.lv && (s.b2.ground[i] || s.b2.struct[i]); // the second floor still leans on this tile
+    c.pending.forEach(i => { if (held(i)) return; set('struct', i, ''); n++; });
+    c.pendingO.forEach((ty, i) => { set('struct', i, ''); n++; });
+    c.pendingF.forEach(i => { if (!c.lv && s.b2.ground[i]) return; set('ground', i, 0); n++; });
+    c.pendingP.forEach((p, a) => { set('obj', a, null); if (p.tail >= 0) set('obj', p.tail, null); n++; });
+    if (ch.length) { S.rev++; s.undo.push(ch); any = true; }
+  });
+  if (any) { toast(n + ' món trong bản vẽ chưa thi công nên không có trong nhà (Z để hoàn tác)'); s.msgT = 4; }
+}
+function craftFill(c, t) { // take a load of what C says: boards, floor tiles, door leaves or window frames
+  c.carry = c.mode; c.planks = OPENINGS.includes(c.carry) ? 2 : CRAFT_CARRY; fpHold('plank', c.planks, c.carry); sfx.tick(); t.reach = 1;
+  toast('Đã lấy ' + c.planks + ' ' + CRAFT_ITEM[c.carry]); state.msgT = 1.8;
+}
+function craftCarry(t) { // F: take boards from the pile, or set one on the yellow tile you look at; true when it used the key
+  const c = t.craft;
+  if (c.planks > 0 && c.nearPile && c.carry !== c.mode) { c.planks = 0; craftFill(c, t); return true; } // at the pile: swap what you carry for what C says
+  if (c.planks > 0) {
+    const i = c.target;
+    if (i >= 0 && craftKind(c, i) !== c.carry && (c.pending.has(i) || c.pendingF.has(i) || c.pendingO.has(i))) { toast('Ô này cần ' + CRAFT_ITEM[craftKind(c, i)] + ' · ra đống gỗ, bấm C chọn loại rồi F để lấy'); sfx.err(); return true; }
+    if (!craftCanPlace(c, t, i)) { toast(OPENINGS.includes(c.carry) ? 'Nhìn vào một đoạn tường đã xây (hoặc ô xanh trong bản vẽ) để lắp' : 'Nhìn xuống một ô đất trống để đặt ván (không đặt dưới chân bạn)'); sfx.err(); return true; }
+    const kind = craftKind(c, i), sh = craftShape(c, i, kind), m = new THREE.Mesh(FP.box, fpMat(CRAFT_COLOR[kind]));
+    m.scale.set(...sh.s); m.position.set(i % N + 0.5, sh.y, ((i / N) | 0) + 0.5);
+    m.userData.tile = i; c.group.add(m); m.updateMatrixWorld(true);
+    c.placed[i] = { mesh: m, kind, hits: 0, wob: 0, bx: m.position.x }; c.planks--; fpHold(c.planks ? 'plank' : null, c.planks, c.carry);
+    sfx.place(); t.reach = 1; return true;
+  }
+  if (t.held && t.held.craft) { // a piece of furniture from the crate
+    if (c.nearCrate) { craftTakePiece(t, true); return true; }
+    craftPlacePiece(t); return true;
+  }
+  if (t.held) return false;
+  if (c.nearCrate) { craftTakePiece(t, false); return true; }
+  if (c.nearPile) {
+    craftFill(c, t); return true;
+  }
+  return false;
+}
+const CRAFT_FURN = ['stairs', 'chair', 'plant', 'lamp', 'table', 'bed', 'sofa', 'tv', 'wardrobe', 'bookshelf', 'fridge', 'rug', 'stove', 'sink', 'counter', 'tub', 'toilet', 'basin'];
+function craftCrateList(c) { // what the crate offers: the pieces the drawing still needs, then everything else
+  const need = [...new Set([...c.pendingP.values()].map(p => p.t))];
+  return need.concat(CRAFT_FURN.filter(k => !need.includes(k)));
+}
+function craftTakePiece(t, swap) { // F at the crate: take the next kind of furniture (again to swap for the next one)
+  const c = t.craft; if (c.planks > 0 && !swap) { toast('Đặt hết ván xuống trước khi bê đồ'); sfx.err(); return; }
+  const list = craftCrateList(c); if (swap) c.pick++; const ty = list[c.pick % list.length];
+  t.held = { t: ty, r: 0, on: undefined, from: -1, lv: 0, craft: true }; fpHold(ty); sfx.tick(); t.reach = 1;
+  const left = [...c.pendingP.values()].filter(p => p.t === ty).length;
+  toast(PIECE[ty].name + (left ? ` · còn ${left} trong bản vẽ` : ' · ngoài bản vẽ, sẽ tốn ' + unit(ty)) + ' · F ở kho: đổi món, R: xoay'); state.msgT = 2.6;
+}
+function craftRot(t) { // R: turn the piece in your hands
+  const h = t.held; if (!t.craft || !h || !h.craft) return; h.r = (h.r + 1) & 3; sfx.tick();
+  if (FP.carry.children[0]) FP.carry.children[0].rotation.y = -h.r * Math.PI / 2;
+}
+function craftPieceSpot(c, t, h) { // where the held piece would stand: { i, j, r, plan } or null
+  const S = c.board, i = c.aimTile; if (i < 0) return null;
+  const pa = c.pTile.get(i);
+  if (pa !== undefined && c.pendingP.get(pa).t === h.t) { const p = c.pendingP.get(pa); return { i: pa, j: p.tail, r: p.r, plan: true }; }
+  const st = footStep(h.t, h.r), x = i % N, y = (i / N) | 0; if (st && (x + st[0] >= N || y + st[1] >= N)) return null;
+  const j = st ? (y + st[1]) * N + x + st[0] : -1, feet = Math.floor(t.x) + Math.floor(t.z) * N;
+  if (h.t === 'stairs' && c.lv) return null; // the stairs stand on the ground floor
+  if (h.t === 'stairs') { const B = state.b2; for (const k of j >= 0 ? [i, j] : [i]) if (B.ground[k] || B.struct[k] || B.obj[k]) return null; }
+  if (c.lv) for (const k of j >= 0 ? [i, j] : [i]) if (!craftSupport(c, k)) return null;
+  for (const k of j >= 0 ? [i, j] : [i]) {
+    if (S.struct[k] || S.obj[k] || c.pTile.has(k) || c.pending.has(k) || c.pendingO.has(k) || k === feet) return null;
+    if (c.placed[k] || (Math.floor(c.pile.x) + Math.floor(c.pile.z) * N === k) || (Math.floor(c.crate.x) + Math.floor(c.crate.z) * N === k)) return null;
+  }
+  return { i, j, r: h.r, plan: false };
+}
+function craftPlacePiece(t) { // F with furniture in hand: it flies to the purple spot (or any free spot, for a price)
+  const c = t.craft, h = t.held, sp = craftPieceSpot(c, t, h);
+  if (!sp) { toast('Không đặt được ở đây · nhìn xuống ô trống (ô tím là chỗ trong bản vẽ)'); sfx.err(); return; }
+  if (!sp.plan && !afford(unit(h.t))) { toast('Không đủ ngân sách'); sfx.err(); return; }
+  FP.cam.updateMatrixWorld(true);
+  const mesh = fpPiece(h.t, h.on); mesh.rotation.y = -sp.r * Math.PI / 2; FP.scene.add(mesh);
+  const cx = (sp.i % N + (sp.j >= 0 ? sp.j % N : sp.i % N)) / 2 + 0.5, cz = (((sp.i / N) | 0) + (sp.j >= 0 ? (sp.j / N) | 0 : (sp.i / N) | 0)) / 2 + 0.5;
+  const P0 = FP.carry.getWorldPosition(new THREE.Vector3()), P2 = new THREE.Vector3(cx, 0, cz), P1 = P0.clone().lerp(P2, 0.5); P1.y = P0.y + 0.8;
+  t.drop = { mesh, P0, P1, P2, u: 0, dur: 0.18 + P0.distanceTo(P2) * 0.12, craft: true, sp, t: h.t, r: sp.r, on: h.on, lv: 0, s0: h.t === 'lamp' ? 0.3 : BIG[h.t] ? 0.3 : 0.55 };
+  mesh.position.copy(P0); mesh.scale.setScalar(t.drop.s0);
+  t.held = null; fpHold(null); sfx.tick(); t.reach = 1;
+}
+function craftLand(t, d) { // the furniture reaches its spot and becomes part of the house
+  const c = t.craft, s = state, S = c.board, sp = d.sp; if (!c) return;
+  if (sp.plan) { c.pendingP.delete(sp.i); c.pendingQ.delete(sp.i); c.pTile.delete(sp.i); if (sp.j >= 0) c.pTile.delete(sp.j); c.group.remove(c.pmarks[sp.i]); delete c.pmarks[sp.i]; }
+  else {
+    const ch = [{ layer: 'obj', i: sp.i, prev: S.obj[sp.i], next: sp.j >= 0 ? { t: d.t, r: d.r, tail: sp.j } : { t: d.t, r: d.r }, lv: c.lv }];
+    if (sp.j >= 0) ch.push({ layer: 'obj', i: sp.j, prev: S.obj[sp.j], next: { t: d.t, r: d.r, head: sp.i }, lv: c.lv });
+    ch.forEach(e => { S.obj[e.i] = e.next; }); S.rev++; c.extra++; s.undo.push(ch);
+  }
+  fpBuild(s.b, s.b2); sfx.place(); toast(c.pendingP.size ? `Đã đặt ${PIECE[d.t].name.toLowerCase()} · còn ${c.pendingP.size} món đồ trong bản vẽ` : 'Đã bày xong đồ'); s.msgT = 2.2;
+}
+function craftSwing(t) { // E or a click: swing the hammer at the board you look at
+  const c = t.craft; if (!c || c.swing > 0 || t.rest || c.aimPlaced < 0) return false;
+  c.swing = 1; c.hitAt = c.aimPlaced; c.hitMode = 'build'; return true;
+}
+function craftHit(t, i) { // the hammer lands: after three blows the board is a wall
+  const c = t.craft, p = c.placed[i]; if (!p) return;
+  p.hits++; p.wob = 0.14; tone(140 + p.hits * 45, 0.07, 'square', 0.22); noise(0.06, 0.18, 1800);
+  const need = craftHitsFor(p.kind);
+  if (p.hits < need) { p.mesh.material = fpMat('#' + new THREE.Color(CRAFT_COLOR[p.kind]).multiplyScalar(1 - 0.1 * p.hits).getHexString()); return; }
+  c.group.remove(p.mesh); delete c.placed[i];
+  const s = state, S = c.board;
+  if (p.kind === 'floor') { // a floor board: the tile gets its floor
+    if (c.pendingF.has(i)) { c.pendingF.delete(i); c.group.remove(c.fmarks[i]); delete c.fmarks[i]; }
+    else {
+      if (!afford(unit('floor'))) { toast('Không đủ ngân sách cho miếng sàn này'); sfx.err(); return; }
+      S.ground[i] = 1; S.rev++; c.extra++; s.undo.push([{ layer: 'ground', i, prev: 0, next: 1, lv: c.lv }]);
+    }
+    fpBuild(s.b, s.b2); sfx.place(); toast(c.pendingF.size ? `Đã lát một miếng sàn · còn ${c.pendingF.size} ô sàn trong bản vẽ` : 'Đã lát xong sàn'); s.msgT = 2.2; return;
+  }
+  if (OPENINGS.includes(p.kind)) { // a door or window fitted into the wall
+    if (c.pendingO.has(i)) { c.pendingO.delete(i); c.group.remove(c.omarks[i]); delete c.omarks[i]; }
+    else {
+      const delta = unit(p.kind) - unit('wall');
+      if (!afford(delta)) { toast('Không đủ ngân sách cho ' + CRAFT_NAME[p.kind].toLowerCase()); sfx.err(); return; }
+      S.struct[i] = p.kind; S.rev++; c.extra++; s.undo.push([{ layer: 'struct', i, prev: 'wall', next: p.kind, lv: c.lv }]);
+    }
+    fpBuild(s.b, s.b2); sfx.place(); toast(c.pendingO.size ? `Đã lắp ${CRAFT_NAME[p.kind].toLowerCase()} · còn ${c.pendingO.size} cửa trong bản vẽ` : 'Đã lắp xong cửa'); s.msgT = 2.2; return;
+  }
+  if (c.pending.has(i)) { c.pending.delete(i); c.group.remove(c.marks[i]); delete c.marks[i]; } // a planned wall: already paid for in the plan
+  else { // a wall nobody drew: it joins the house, and it costs money
+    if (!afford(unit('wall'))) { toast('Không đủ ngân sách cho đoạn tường này'); sfx.err(); return; }
+    S.struct[i] = 'wall'; S.rev++; c.extra++; s.undo.push([{ layer: 'struct', i, prev: '', next: 'wall', lv: c.lv }]);
+  }
+  const cx = i % N + 0.5, cz = ((i / N) | 0) + 0.5, dx = t.x - cx, dz = t.z - cz, d = Math.hypot(dx, dz); // do not wall the builder in
+  if (d < 0.8) { const k = d > 0.01 ? 0.85 / d : 0; t.x = cx + (k ? dx * k : 0); t.z = cz + (k ? dz * k : 0.85); }
+  fpBuild(s.b, s.b2); sfx.place(); toast(c.pending.size ? `Xong một đoạn tường · còn ${c.pending.size} ô trong bản vẽ` : 'Đã đóng xong tường'); s.msgT = 2.2;
+}
+function craftPull(t) { // X: knock out the wall you look at (one blow; Z in the top view brings it back)
+  const c = t.craft; if (!c || c.swing > 0 || t.rest) return;
+  const mode = c.aimOpen >= 0 ? 'pullo' : c.aimWall >= 0 ? 'pull' : c.aimPiece >= 0 ? 'pullp' : c.aimFloor >= 0 ? 'pullf' : ''; if (!mode) return;
+  const i = mode === 'pullo' ? c.aimOpen : mode === 'pull' ? c.aimWall : mode === 'pullp' ? c.aimPiece : c.aimFloor;
+  if (mode === 'pullp') { c.swing = 1; c.hitAt = i; c.hitMode = mode; return; }
+  if (c.lv === 0 && mode === 'pullf' && state.b2.ground[i]) { toast('Tầng 2 đang đứng trên miếng sàn này'); sfx.err(); return; }
+  if (c.lv === 0 && mode !== 'pullf' && (state.b2.ground[i] || state.b2.struct[i])) { toast('Tầng 2 đang dựa vào bức tường này'); sfx.err(); return; }
+  c.swing = 1; c.hitAt = i; c.hitMode = mode;
+}
+function craftPullHit(t, i, mode) {
+  const c = t.craft, s = state, S = c.board;
+  if (mode === 'pullp') {
+    const ob = S.obj[i]; if (!ob || ob.head !== undefined) return; tone(95, 0.09, 'sawtooth', 0.2); noise(0.08, 0.2, 700);
+    const ch = [{ layer: 'obj', i, prev: ob, next: null, lv: c.lv }]; S.obj[i] = null;
+    if (ob.tail !== undefined) { ch.push({ layer: 'obj', i: ob.tail, prev: S.obj[ob.tail], next: null, lv: c.lv }); S.obj[ob.tail] = null; }
+    S.rev++; s.undo.push(ch); fpBuild(s.b, s.b2); sfx.undo(); toast('Đã dỡ ' + PIECE[ob.t].name.toLowerCase() + ' ra khỏi nhà'); s.msgT = 1.8; return;
+  }
+  if (mode === 'pullo') {
+    const was = S.struct[i]; if (!OPENINGS.includes(was)) return; tone(95, 0.09, 'sawtooth', 0.2); noise(0.08, 0.2, 700);
+    S.struct[i] = 'wall'; S.rev++; s.undo.push([{ layer: 'struct', i, prev: was, next: 'wall', lv: c.lv }]); // the opening is bricked up again
+    fpBuild(s.b, s.b2); sfx.undo(); toast('Đã tháo ' + CRAFT_NAME[was].toLowerCase() + ', chỗ đó lại là tường'); s.msgT = 1.8; return;
+  }
+  if (mode === 'pullf') {
+    if (!S.ground[i]) return; tone(95, 0.09, 'sawtooth', 0.2); noise(0.08, 0.2, 700);
+    S.ground[i] = 0; S.rev++; s.undo.push([{ layer: 'ground', i, prev: 1, next: 0, lv: c.lv }]);
+    fpBuild(s.b, s.b2); sfx.undo(); toast('Đã bóc một miếng sàn'); s.msgT = 1.8; return;
+  }
+  if (S.struct[i] !== 'wall') return;
+  tone(95, 0.09, 'sawtooth', 0.2); noise(0.08, 0.2, 700);
+  S.struct[i] = ''; S.rev++; s.undo.push([{ layer: 'struct', i, prev: 'wall', next: '', lv: c.lv }]);
+  fpBuild(s.b, s.b2); sfx.undo(); toast('Đã gỡ một đoạn tường'); s.msgT = 1.8;
 }
 function tourTargets(t) { // what the crosshair is on, within reach: something to carry, and something to use
   const fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw); let carry = null, cd = 1e9, use = null, ud = 1e9;
@@ -1117,6 +1462,7 @@ function drawPicker(s) {
 function tourUse() { // E: switch the lamp, lie on the bed, sit on the sofa, or paint the wall you look at; or get up again
   const s = state, t = s.tour, S = t.lv ? s.b2 : s.b;
   if (t.rest) { t.x = t.rest.from.x; t.z = t.rest.from.z; t.rest = null; t.reach = 1; sfx.place(); return; }
+  if (t.craft && craftSwing(t)) return;
   const u = t.use; if (!u) return;
   t.reach = 1;
   if (u.kind === 'lamp') {
@@ -1144,6 +1490,7 @@ function tourUpdate(dt) {
   }
   for (const d of FP.doors) { d.ang += (d.tgt - d.ang) * (1 - Math.exp(-9 * dt)); if (Math.abs(d.tgt - d.ang) < 0.003) d.ang = d.tgt; FP.door[d.key] = d.ang; d.apply(d.p, d.ang); } // doors swing towards open or shut
   if (t.grab) { t.grab.u = Math.min(1, t.grab.u + dt / 0.28); if (t.grab.u >= 1) t.grab = null; }
+  if (t.craft) { const want = t.lv ? 1 : 0; if (t.crafts[want] !== t.craft) craftSwitch(t, want); craftUpdate(dt, t); }
   t.snd = (t.snd || 0) - dt; if (t.snd <= 0 && (FP.waterOn || FP.fireOn)) { t.snd = 0.4; if (FP.waterOn) noise(0.35, 0.04, 2400); if (FP.fireOn) noise(0.35, 0.03, 350); } // water runs and a flame hisses while on
   if (t.jy > 0 || t.vy > 0) { t.vy -= 9.8 * dt; t.jy += t.vy * dt; if (t.jy <= 0) { t.jy = 0; t.vy = 0; tone(120, 0.05, 'triangle', 0.1); } } // a hop: Space
   if (down.has('ArrowLeft')) t.yaw += 1.8 * dt;
@@ -1155,6 +1502,10 @@ function tourUpdate(dt) {
     t.moving = false; t.aim = null; t.use = null; return;
   }
   t.eye += (EYE - t.eye) * Math.min(1, dt * 6);
+  if (!t.onStairs && t.y > t.lv * FLOOR_H + 0.001) { // falling to the floor below after a jump off the edge
+    t.fv = (t.fv || 0) + 9.8 * dt; t.y = Math.max(t.lv * FLOOR_H, t.y - t.fv * dt);
+    if (t.y <= t.lv * FLOOR_H + 0.001) { t.fv = 0; tone(90, 0.12, 'triangle', 0.25); noise(0.08, 0.15, 500); }
+  }
   tourTargets(t);
   const fwd = clamp((down.has('KeyW') || down.has('ArrowUp') ? 1 : 0) - (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0) + JOY.y, -1, 1);
   const str = clamp((down.has('KeyD') ? 1 : 0) - (down.has('KeyA') ? 1 : 0) + JOY.x, -1, 1);
@@ -1168,13 +1519,15 @@ function tourUpdate(dt) {
     if (along > -0.2 && along < 1.4 && Math.abs(lat) < 0.9 && vx * ox + vz * oz < -0.1) { const adj = -Math.sign(lat) * Math.min(Math.abs(lat), 3.5 * dt); nx += adj * -oz; nz += adj * ox; }
   }
   const ox = t.x, oz = t.z;
-  if (!fpBlocked(nx, t.z, t.lv)) t.x = nx;
-  if (!fpBlocked(t.x, nz, t.lv)) t.z = nz;
+  const hop = t.jy > 0.12 && t.lv === 1 && t.y >= FLOOR_H - 0.01; // a hop off the edge of the second floor carries you down
+  if (!fpBlocked(nx, t.z, t.lv)) t.x = nx; else if (hop && fpAir(nx, t.z) && !fpBlocked(nx, t.z, 0)) { t.x = nx; t.lv = 0; }
+  if (!fpBlocked(t.x, nz, t.lv)) t.z = nz; else if (t.lv === 1 && hop && fpAir(t.x, nz) && !fpBlocked(t.x, nz, 0)) { t.z = nz; t.lv = 0; }
   const mv = Math.hypot(t.x - ox, t.z - oz); t.dist += mv; t.phase += mv; t.moving = mv > 0;
   const on = FP.stairs.find(r => t.x > r.rect[0] && t.x < r.rect[2] && t.z > r.rect[1] && t.z < r.rect[3]);
   if (on) { // on the stairs the height follows the ramp, and the floor you belong to follows its half way mark
     const sp = clamp(((t.x - on.px) * on.fx + (t.z - on.pz) * on.fz) / 2 + 0.5, 0, 1); t.y = sp * FLOOR_H; t.lv = sp > 0.5 ? 1 : 0;
-  } else t.y = t.lv * FLOOR_H;
+  } else if (t.y < t.lv * FLOOR_H) t.y = t.lv * FLOOR_H;
+  t.onStairs = !!on;
   if (t.dist > 0.7) { t.dist = 0; tone(150, 0.05, 'triangle', 0.07); }
 }
 function drawTour(s) {
@@ -1189,6 +1542,8 @@ function drawTour(s) {
   FP.armL.position.set(-0.27 - sw, -0.42 + Math.abs(sw), -0.22); FP.armL.rotation.set(0.2 + sw * 2, 0.16, 0);
   if (t.held) { FP.armR.position.set(0.17, -0.3 + sw, -0.3 - t.reach * 0.08); FP.armR.rotation.set(0.75 + sw * 2, -0.15, 0); }
   else { FP.armR.position.set(0.27 + sw, -0.42 + Math.abs(sw), -0.22 - t.reach * 0.14); FP.armR.rotation.set(0.2 + sw * 2 + t.reach * 0.35, -0.16, 0); }
+  const cr = t.craft; if (FP.hammer) FP.hammer.visible = !!cr && !rest;
+  if (cr && cr.swing > 0) { const q = 1 - cr.swing; FP.armL.rotation.x += q < 0.45 ? q / 0.45 * 0.9 : q < 0.6 ? 0.9 - (q - 0.45) / 0.15 * 1.15 : -0.25 * (1 - (q - 0.6) / 0.4); } // lift, slam, settle
   if (FP.tvOn) fpTvFrame(s.t);
   FP.r.render(FP.scene, c); ctx.drawImage(FP.r.domElement, 0, 0, W, H);
   ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2; ctx.beginPath();
@@ -1203,10 +1558,24 @@ function drawTour(s) {
     else if (u.kind === 'sit') lines.push({ msg: 'E: ngồi xuống ' + (u.r.t === 'chair' ? 'ghế' : 'sofa') });
     else {
       lines.push({ msg: s.paintCol ? `E: sơn cả đoạn tường này màu ${paintLabel(s.paintCol)}` : 'E: gỡ sơn cả đoạn tường này', sw: s.paintCol });
-      lines.push({ msg: 'C: đổi màu sơn' });
+      if (!cr) lines.push({ msg: 'C: đổi màu sơn' });
     }
   }
-  if (!rest && t.held) lines.push({ msg: 'F: đặt ' + HOLD_NAME[t.held.t] + ' xuống trước mặt' });
+  if (t.lv === 1 && !rest && !t.onStairs) lines.push({ msg: 'Space + đi: nhảy qua mép sàn để xuống tầng 1 (hoặc đi xuống cầu thang)' });
+  if (cr && !rest) {
+    if (cr.planks > 0) lines.push({ msg: cr.nearPile && cr.carry !== cr.mode ? 'F: đổi sang ' + CRAFT_ITEM[cr.mode] : cr.ghost.visible ? 'F: đặt ' + CRAFT_ITEM[cr.carry] + ' xuống đây' : 'Cầm ' + CRAFT_ITEM[cr.carry] + ' · nhìn ô đúng loại để đặt' });
+    else if (cr.nearPile) lines.push({ msg: 'F: lấy ' + CRAFT_ITEM[cr.mode] + ' (C: đổi loại)' });
+    else if (cr.nearCrate && !t.held) { const l = craftCrateList(cr); lines.push({ msg: 'F: lấy ' + PIECE[l[cr.pick % l.length]].name.toLowerCase() + ' từ kho đồ' }); }
+    if (cr.aimOpen >= 0 && cr.aimPlaced < 0) lines.push({ msg: (TOUCH ? 'Gỡ' : 'X') + ': tháo ' + CRAFT_NAME[cr.board.struct[cr.aimOpen]].toLowerCase() + ' này' });
+    else if (cr.aimPiece >= 0 && cr.aimPlaced < 0 && !t.held) lines.push({ msg: (TOUCH ? 'Gỡ' : 'X') + ': dỡ ' + PIECE[cr.board.obj[cr.aimPiece].t].name.toLowerCase() + ' này' });
+    else if (cr.aimWall >= 0 && cr.aimPlaced < 0) lines.push({ msg: (TOUCH ? 'Gỡ tường' : 'X') + ': gỡ đoạn tường này' });
+    else if (cr.aimFloor >= 0 && cr.aimPlaced < 0) lines.push({ msg: (TOUCH ? 'Gỡ' : 'X') + ': bóc miếng sàn này' });
+    if (cr.aimPlaced >= 0) { const pp = cr.placed[cr.aimPlaced]; lines.push({ msg: (TOUCH ? 'Dùng' : 'E hoặc nhấp') + `: gõ búa (${pp.hits}/${craftHitsFor(pp.kind)})` }); }
+    if (s.mode === 'orders') lines.push({ msg: `Enter: nộp nhà (còn ${craftLeft(t)} món chưa làm)` });
+    lines.push({ msg: 'C: đang đặt ' + CRAFT_NAME[cr.mode] + ' (đổi)' });
+  }
+  if (!rest && t.held && t.held.craft) lines.push({ msg: cr && cr.nearCrate ? 'F: đổi sang món khác trong kho' : 'F: đặt ' + PIECE[t.held.t].name.toLowerCase() + (cr && cr.ghost.visible ? ' vào chỗ đang nhìn' : ' (nhìn xuống ô trống)') + ' · R: xoay' });
+  else if (!rest && t.held) lines.push({ msg: 'F: đặt ' + HOLD_NAME[t.held.t] + ' xuống trước mặt' });
   else if (!rest && t.aim) lines.push({ msg: 'F: cầm ' + HOLD_NAME[t.aim.t] });
   if (TOUCH) lines.forEach(l => { l.msg = l.msg.replace(/^([EFC]): /, (m, k) => ({ E: 'Dùng', F: 'Cầm', C: 'Màu' })[k] + ': '); });
   lines.forEach((l, k) => {
@@ -1215,9 +1584,10 @@ function drawTour(s) {
     if (l.sw) { ctx.fillStyle = l.sw; rr(W / 2 - w / 2 + 12, y + 9, 18, 18, 4); ctx.fill(); ctx.strokeStyle = 'rgba(60,45,35,0.4)'; ctx.lineWidth = 1.5; ctx.stroke(); }
   });
   if (s.msgT > 0) toastBox(s.msg, 560);
+  if (cr) { const left = s.budget - spentAll(s), tt = (cr.total ? `Bản vẽ ${cr.total - craftLeft(t)}/${cr.total} · ` : '') + (cr.planks ? CRAFT_ITEM[cr.carry] + ' ' + cr.planks : 'tay không') + (s.mode === 'orders' ? ` · còn ${left} · ${clockText(s.timeLeft)}` : ''); panel(W / 2 - 230, 14, 460, 40, 14); text(tt, W / 2, 34, 18, left < 0 ? COL.red : COL.ink, 'center', '700'); }
   panel(W / 2 - (TOUCH ? 230 : 440), 640, TOUCH ? 460 : 880, 66, 18);
-  text('Bạn đang tham quan nhà', W / 2, 662, 21, COL.ink, 'center', '700');
-  text(TOUCH ? 'Cần bên trái để đi · kéo để nhìn quanh' : 'WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · T/Esc ra', W / 2, 688, 15, COL.soft);
+  text(cr ? 'Đang xây nhà bằng tay (bản thử)' : 'Bạn đang tham quan nhà', W / 2, 662, 21, COL.ink, 'center', '700');
+  text(cr && !TOUCH ? 'WASD đi · F lấy/đặt · E hoặc nhấp: gõ búa · X: gỡ · Space: nhảy · T/Esc ra' : TOUCH ? 'Cần bên trái để đi · kéo để nhìn quanh' : 'WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · T/Esc ra', W / 2, 688, 15, COL.soft);
 }
 
 // ---- Game state ---------------------------------------------------------------------------
@@ -1449,12 +1819,16 @@ tcAdd({ c: 'title', l: 'Toàn màn hình', cls: 'wide', pos: 'right:10px;top:10p
 [['Nhìn trái', 'KeyQ'], ['Nhìn phải', 'KeyE'], ['Xoay đồ', 'KeyR'], ['Hoàn tác', 'KeyZ']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(8, i) + ';width:80px' }));
 [['Bản vẽ', 'KeyB'], ['Xem nhà', 'KeyV'], ['Tham quan', 'KeyT'], ['Nộp nhà', 'Enter']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(94, i) + ';width:80px', show: () => k !== 'Enter' || state.mode === 'orders' }));
 tcAdd({ c: 'build', l: 'Dừng', k: 'KeyP', pos: 'left:calc(70.5% - 30px);top:10px;width:60px;height:52px' });
+tcAdd({ c: 'build', l: 'Xây tay', k: 'KeyH', pos: col(180, 0) + ';width:80px' });
 // the tour: walking stick, then jump, use, carry, run and the way out
 tcAdd({ c: 'tour', l: 'Nhảy', k: 'Space', cls: 'big', pos: 'right:16px;bottom:18px' });
 tcAdd({ c: 'tour', l: 'Dùng', k: 'KeyE', cls: 'big', pos: 'right:104px;bottom:18px' });
 tcAdd({ c: 'tour', l: 'Cầm / đặt', k: 'KeyF', cls: 'big', pos: 'right:16px;bottom:106px' });
 tcAdd({ c: 'tour', l: 'Chạy', k: 'ShiftLeft', toggle: true, cls: 'big', pos: 'right:104px;bottom:106px' });
 tcAdd({ c: 'tour', l: 'Thoát', k: 'KeyT', pos: 'right:10px;top:10px;width:72px' });
+tcAdd({ c: 'tour', l: 'Xoay đồ', k: 'KeyR', cls: 'big', pos: 'right:16px;bottom:290px', show: () => !!(state.tour && state.tour.craft && state.tour.held) });
+tcAdd({ c: 'tour', l: 'Nộp nhà', k: 'Enter', pos: 'right:90px;top:60px;width:84px', show: () => !!(state.tour && state.tour.craft && state.mode === 'orders') });
+tcAdd({ c: 'tour', l: 'Gỡ tường', k: 'KeyX', cls: 'big', pos: 'right:16px;bottom:194px', show: () => !!(state.tour && state.tour.craft) });
 tcAdd({ c: 'tour', l: 'Màu sơn', k: 'KeyC', pos: 'right:90px;top:10px;width:84px' });
 tcAdd({ c: 'tour', l: 'Dừng', k: 'KeyP', pos: 'right:180px;top:10px;width:64px' });
 // pause, review, results
@@ -1611,7 +1985,7 @@ function hud() {
   }
   if (s.tool === 'paint') drawPicker(s);
   if (s.msgT > 0) toastBox(s.msg, TOUCH ? 520 : 566);
-  if (!(TOUCH && (s.moreOpen || s.tool === 'paint'))) text(TOUCH ? 'Hai ngón: kéo để dịch khung, chụm để phóng to' : 'Q / E xoay · WASD dịch khung · R xoay đồ dưới con trỏ (Shift+R ngược) · Z hoàn tác · B bản vẽ · G sơn · V xem nhà · T tham quan · Enter nộp', W / 2, TOUCH ? 580 : 614, TOUCH ? 20 : 15, 'rgba(60,45,50,0.8)');
+  if (!(TOUCH && (s.moreOpen || s.tool === 'paint'))) text(TOUCH ? 'Hai ngón: kéo để dịch khung, chụm để phóng to' : 'Q / E xoay · WASD dịch khung · R xoay đồ dưới con trỏ (Shift+R ngược) · Z hoàn tác · B bản vẽ · G sơn · V xem nhà · T tham quan · H xây tay (thử) · Enter nộp', W / 2, TOUCH ? 580 : 614, TOUCH ? 20 : 15, 'rgba(60,45,50,0.8)');
 }
 
 // ---- Scenes ------------------------------------------------------------------------------
@@ -1666,10 +2040,15 @@ const scenes = {
       if (s.tour) { // inside the house in first person: only walking, looking and the way out
         if (pressed('KeyP')) { scene = 'pause'; return; }
         if (pressed('KeyT') || pressed('Escape')) { endTour(); return; }
+        if (pressed('Enter') && s.mode === 'orders' && s.tour.craft) { endTour(); submit(false); return; } // hand over the house you built
+        if (click && s.tour.craft) craftSwing(s.tour);
+        if (pressed('KeyX') && s.tour.craft) craftPull(s.tour);
+        if (s.tour.craft && s.mode === 'orders') { s.timeLeft -= dt; if (s.timeLeft <= 0) { s.timeLeft = 0; endTour(); submit(true); return; } } // building by hand runs on the clock
         if (pressed('KeyE')) tourUse();
         if (pressed('KeyF')) tourCarry();
         if (pressed('Space') && !s.tour.rest && s.tour.jy === 0) s.tour.vy = 3.4;
-        if (pressed('KeyC')) cyclePaint();
+        if (pressed('KeyC')) { if (s.tour.craft) craftMode(s.tour); else cyclePaint(); }
+        if (pressed('KeyR')) craftRot(s.tour);
         s.t += dt; s.msgT = Math.max(0, s.msgT - dt); tourUpdate(dt); return;
       }
       if (pressed('KeyP') || pressed('Escape')) { s.stroke = null; scene = 'pause'; return; }
@@ -1703,6 +2082,7 @@ const scenes = {
       }
       if (pressed('KeyZ') && !s.stroke) undo();
       if (pressed('KeyT')) toggleWalk();
+      if (pressed('KeyH')) startCraft();
       if (pressed('KeyV') || (s.mode === 'free' && pressed('Enter'))) { s.walk = null; s.preview = !s.preview; }
       else if (pressed('Enter') && s.mode === 'orders') { submit(false); return; }
       const target = (s.preview || s.walk) ? 1 : 0;
