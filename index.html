@@ -36,6 +36,8 @@
 <script src="config.js"></script>
 <script src="assets/floor_wood.js"></script>
 <script src="assets/wallpaper.js"></script>
+<script src="assets/ceiling.js"></script>
+<script src="assets/roof.js"></script>
 <script>
 'use strict';
 // Nhà Xinh: build a modern house for a client, in an isometric 2.5D diorama, against a clock and a budget.
@@ -761,6 +763,8 @@ function fpInit() { // made on the first tour; false when this browser has no We
       box: new THREE.BoxGeometry(1, 1, 1), plane: new THREE.PlaneGeometry(1, 1), cone: new THREE.ConeGeometry(0.09, 0.75, 5),
       cyl: new THREE.CylinderGeometry(1, 1, 1, 14), shade: new THREE.CylinderGeometry(0.15, 0.24, 0.3, 16, 1, true),
       floorMat: new THREE.MeshLambertMaterial({ map: floorTex }),
+      ceilMat: new THREE.MeshLambertMaterial({ color: '#f8f3eb', emissive: 0x6b6459 }),
+      roofMat: new THREE.MeshLambertMaterial({ color: '#d9d4cf' }),
       glass: new THREE.MeshBasicMaterial({ color: 0xbfe3f5, transparent: true, opacity: 0.28, side: THREE.DoubleSide, fog: false }),
     });
     if (window.TEX_FLOOR_WOOD) { // the picture of wood planks replaces the drawn floor once it has loaded
@@ -768,6 +772,18 @@ function fpInit() { // made on the first tour; false when this browser has no We
         const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
         FP.floorMat.map = t; FP.floorMat.needsUpdate = true;
       }; im.src = window.TEX_FLOOR_WOOD;
+    }
+    if (window.TEX_CEILING) { // ceiling panels, the same way
+      const im = new Image(); im.onload = () => {
+        const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
+        FP.ceilMat.map = t; FP.ceilMat.needsUpdate = true;
+      }; im.src = window.TEX_CEILING;
+    }
+    if (window.TEX_ROOF) { // roof tiles, the same way
+      const im = new Image(); im.onload = () => {
+        const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
+        FP.roofMat.map = t; FP.roofMat.color.set('#ffffff'); FP.roofMat.needsUpdate = true;
+      }; im.src = window.TEX_ROOF;
     }
     scene.add(cam); fpHands(); // the camera is in the scene so its hands are lit like the room
     const tvc = document.createElement('canvas'); tvc.width = 160; tvc.height = 90; const tvTex = new THREE.CanvasTexture(tvc); tvTex.colorSpace = THREE.SRGBColorSpace;
@@ -918,10 +934,24 @@ function fpFloorGeo(x, y) { // a floor tile whose picture continues into the nex
   for (let n = 0; n < uv.count; n++) uv.setXY(n, (x + 0.5 + p.getX(n)) * FLOOR_UV, (y + 0.5 - p.getY(n)) * FLOOR_UV);
   return (k[key] = g);
 }
+const CEIL_UV = 0.25; // the ceiling picture covers 4 m
+function fpCeilGeo(x, y) { // a ceiling tile whose picture continues into the next tile (cached)
+  const k = FP.ceilGeo || (FP.ceilGeo = {}), key = x + ',' + y; if (k[key]) return k[key];
+  const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv, p = g.attributes.position;
+  for (let n = 0; n < uv.count; n++) uv.setXY(n, (x + 0.5 + p.getX(n)) * CEIL_UV, (y + 0.5 + p.getY(n)) * CEIL_UV);
+  return (k[key] = g);
+}
+const ROOF_UV = 0.25; // the roof picture covers 4 m
+function fpRoofGeo(x, y) { // a roof tile of the lot whose picture continues into the next tile (cached)
+  const k = FP.roofGeo || (FP.roofGeo = {}), key = x + ',' + y; if (k[key]) return k[key];
+  const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv, p = g.attributes.position;
+  for (let n = 0; n < uv.count; n++) uv.setXY(n, (x + 0.5 + p.getX(n)) * ROOF_UV, (y + 0.5 - p.getY(n)) * ROOF_UV);
+  return (k[key] = g);
+}
 function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
   const an = analyze(S), H = WALL_H, T = WALL_T, yo = lv * FLOOR_H, rects = FP.rects[lv];
   const bx = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(FP.box, mat); m.scale.set(w, h, d); m.position.set(x, y + yo, z); g.add(m); return m; };
-  const wall = fpWallMat('#f6f1e7'), frame = fpMat('#3d4047'), wood = fpMat('#c79a68'), roof = fpMat('#464951'), ceil = fpMat('#f8f3eb', { emissive: 0x6b6459 });
+  const wall = fpWallMat('#f6f1e7'), frame = fpMat('#3d4047'), wood = fpMat('#c79a68'), roof = fpMat('#464951'), ceil = FP.ceilMat;
   const like = (x, y) => x >= 0 && y >= 0 && x < N && y < N && S.struct[y * N + x] !== '';
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, cx = x + 0.5, cz = y + 0.5;
@@ -938,7 +968,8 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
     }
     if (covered && !(lv === 0 && isHole(S0, i))) { // the stairs open the ceiling above them
       if (above && (above.ground[i] || above.struct[i])) bx(1, 0.15, 1, cx, H + 0.075, cz, fpMat('#f4efe7')); // the slab of the second floor
-      else { const c = new THREE.Mesh(FP.plane, ceil); c.rotation.x = Math.PI / 2; c.position.set(cx, yo + H, cz); g.add(c); bx(1, 0.1, 1, cx, H + 0.07, cz, roof); }
+      else { const c = new THREE.Mesh(fpCeilGeo(x, y), ceil); c.rotation.x = Math.PI / 2; c.position.set(cx, yo + H, cz); g.add(c); bx(1, 0.1, 1, cx, H + 0.07, cz, roof);
+        const rt = new THREE.Mesh(fpRoofGeo(x, y), FP.roofMat); rt.rotation.x = -Math.PI / 2; rt.position.set(cx, yo + H + 0.121, cz); g.add(rt); } // roof tiles on top of the slab
     }
     const ob = S.obj[i];
     if (ob && ob.head === undefined) {

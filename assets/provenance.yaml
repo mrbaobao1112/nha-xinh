@@ -126,3 +126,13 @@
   tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
   date: 2026-12-11
   ships: true
+- path: assets/ceiling.js
+  origin: ai
+  tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), resized to 512 px and packed as a data URI"
+  date: 2026-12-14
+  ships: true
+- path: assets/roof.js
+  origin: ai
+  tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), resized to 512 px and packed as a data URI"
+  date: 2026-12-14
+  ships: true
