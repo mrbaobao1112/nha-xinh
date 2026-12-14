@@ -941,15 +941,28 @@ function fpCeilGeo(x, y) { // a ceiling tile whose picture continues into the ne
   for (let n = 0; n < uv.count; n++) uv.setXY(n, (x + 0.5 + p.getX(n)) * CEIL_UV, (y + 0.5 + p.getY(n)) * CEIL_UV);
   return (k[key] = g);
 }
-const ROOF_UV = 0.25; // the roof picture covers 4 m
-function fpRoofGeo(x, y) { // a roof tile of the lot whose picture continues into the next tile (cached)
-  const k = FP.roofGeo || (FP.roofGeo = {}), key = x + ',' + y; if (k[key]) return k[key];
-  const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv, p = g.attributes.position;
-  for (let n = 0; n < uv.count; n++) uv.setXY(n, (x + 0.5 + p.getX(n)) * ROOF_UV, (y + 0.5 - p.getY(n)) * ROOF_UV);
-  return (k[key] = g);
+const ROOF_UV = 0.25, ROOF_SLOPE = 0.7, ROOF_CAP = 1.8; // the roof picture covers 4 m; the roof rises 0.7 m per tile in from the eaves, up to 1.8 m
+function fpRoof(g, set, y0) { // a hipped roof over a set of tiles: each corner rises with its distance from the eaves, so any shape of house gets its slopes and ridge
+  if (!set.size) return;
+  const has = (x, y) => x >= 0 && y >= 0 && x < N && y < N && set.has(y * N + x), M = N + 1, src = [];
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const a = [has(i - 1, j - 1), has(i, j - 1), has(i - 1, j), has(i, j)];
+    if (a.some(Boolean) && !a.every(Boolean)) src.push([i, j]); // a corner on the edge of the roof
+  }
+  const ht = (i, j) => { let d = 99; for (const [a, b] of src) d = Math.min(d, Math.max(Math.abs(a - i), Math.abs(b - j))); return Math.min(ROOF_CAP, d * ROOF_SLOPE); };
+  const hs = {}, H = (i, j) => hs[j * M + i] !== undefined ? hs[j * M + i] : (hs[j * M + i] = ht(i, j)), pos = [], uv = [];
+  const vert = (i, j) => { pos.push(i, H(i, j), j); uv.push(i * ROOF_UV, j * ROOF_UV); };
+  set.forEach(t => {
+    const x = t % N, y = (t / N) | 0;
+    vert(x, y); vert(x + 1, y + 1); vert(x + 1, y); // two triangles, wound so they face up
+    vert(x, y); vert(x, y + 1); vert(x + 1, y + 1);
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, FP.roofMat); m.position.y = y0; g.add(m);
 }
 function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
-  const an = analyze(S), H = WALL_H, T = WALL_T, yo = lv * FLOOR_H, rects = FP.rects[lv];
+  const an = analyze(S), H = WALL_H, T = WALL_T, yo = lv * FLOOR_H, rects = FP.rects[lv], roofTiles = new Set();
   const bx = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(FP.box, mat); m.scale.set(w, h, d); m.position.set(x, y + yo, z); g.add(m); return m; };
   const wall = fpWallMat('#f6f1e7'), frame = fpMat('#3d4047'), wood = fpMat('#c79a68'), roof = fpMat('#464951'), ceil = FP.ceilMat;
   const like = (x, y) => x >= 0 && y >= 0 && x < N && y < N && S.struct[y * N + x] !== '';
@@ -969,7 +982,7 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
     if (covered && !(lv === 0 && isHole(S0, i))) { // the stairs open the ceiling above them
       if (above && (above.ground[i] || above.struct[i])) bx(1, 0.15, 1, cx, H + 0.075, cz, fpMat('#f4efe7')); // the slab of the second floor
       else { const c = new THREE.Mesh(fpCeilGeo(x, y), ceil); c.rotation.x = Math.PI / 2; c.position.set(cx, yo + H, cz); g.add(c); bx(1, 0.1, 1, cx, H + 0.07, cz, roof);
-        const rt = new THREE.Mesh(fpRoofGeo(x, y), FP.roofMat); rt.rotation.x = -Math.PI / 2; rt.position.set(cx, yo + H + 0.121, cz); g.add(rt); } // roof tiles on top of the slab
+        roofTiles.add(i); } // the pitched roof over these tiles is built after the loop
     }
     const ob = S.obj[i];
     if (ob && ob.head === undefined) {
@@ -1035,6 +1048,7 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
     }
     for (let k = n0; k < g.children.length; k++) { const m = g.children[k]; if (m.isMesh) { m.userData.open = i; FP.openMeshes[lv].push(m); } }
   }
+  fpRoof(g, roofTiles, yo + H + 0.12);
   for (const r of an.roomPts.slice(0, 3)) { // a ceiling light and a warm glow in each room
     const lamp = new THREE.Mesh(FP.cyl, fpMat("#fff6dc", { emissive: 0xffe9b0 })); lamp.scale.set(0.24, 0.03, 0.24); lamp.position.set(r.cx, yo + H - 0.015, r.cy); g.add(lamp);
     const l = new THREE.PointLight(0xffe2b0, 2, 0, 2); l.position.set(r.cx, yo + 1.9, r.cy); g.add(l);
