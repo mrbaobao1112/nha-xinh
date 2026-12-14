@@ -136,3 +136,33 @@
   tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), resized to 512 px and packed as a data URI"
   date: 2026-12-14
   ships: true
+- path: assets/icons/floor.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-14
+  ships: true
+- path: assets/icons/wall.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-14
+  ships: true
+- path: assets/icons/door.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-14
+  ships: true
+- path: assets/icons/window.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-14
+  ships: true
+- path: assets/icons/bigwindow.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-14
+  ships: true
+- path: assets/icons/paint.png
+  origin: ai
+  tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
+  date: 2026-12-14
+  ships: true
