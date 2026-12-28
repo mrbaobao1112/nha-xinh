@@ -131,11 +131,6 @@
   tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), resized to 512 px and packed as a data URI"
   date: 2026-12-14
   ships: true
-- path: assets/roof.js
-  origin: ai
-  tool: "GameAssetStudio (world_tile_texture profile, Studio 20 tier), resized to 512 px and packed as a data URI"
-  date: 2026-12-14
-  ships: true
 - path: assets/icons/floor.png
   origin: ai
   tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
@@ -165,4 +160,27 @@
   origin: ai
   tool: "GameAssetStudio (custom_ui_icon profile, Studio 20 tier, BiRefNet cutout)"
   date: 2026-12-14
+  ships: true
+- path: assets/font/nunito-latin-wght-normal.woff2
+  origin: licensed
+  source: {product: "Nunito (variable), @fontsource-variable/nunito", version: "6.0.1", url: https://github.com/googlefonts/nunito}
+  licence: {id: OFL-1.1}    # the text is in assets/font/OFL.txt
+  date: 2026-12-28
+  ships: true
+- path: assets/font/nunito-latin-ext-wght-normal.woff2
+  origin: licensed
+  source: {product: "Nunito (variable), @fontsource-variable/nunito", version: "6.0.1", url: https://github.com/googlefonts/nunito}
+  licence: {id: OFL-1.1}    # the text is in assets/font/OFL.txt
+  date: 2026-12-28
+  ships: true
+- path: assets/font/nunito-vietnamese-wght-normal.woff2
+  origin: licensed
+  source: {product: "Nunito (variable), @fontsource-variable/nunito", version: "6.0.1", url: https://github.com/googlefonts/nunito}
+  licence: {id: OFL-1.1}    # the text is in assets/font/OFL.txt
+  date: 2026-12-28
+  ships: true
+- path: world3d.js
+  origin: ai
+  tool: "every 3D shape (house, roofs, furniture, garden) is built by this code; no model files"
+  date: 2026-12-28
   ships: true
