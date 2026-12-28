@@ -14,7 +14,8 @@ const UI = (() => {
   const STAR = '<path d="M12 2.600c.6 0 1 .4 1.300 1l2 4.300 4.700.6c1.300.2 1.700 1.500.8 2.400l-3.400 3.300.9 4.700c.2 1.200-1 2-2 1.400L12 18l-4.300 2.300c-1 .6-2.200-.2-2-1.400l.9-4.700-3.400-3.300c-.9-.9-.5-2.200.8-2.400l4.700-.6 2-4.300c.3-.6.700-1 1.300-1z"/>';
   const stars = (n, of = 3) => `<span class="stars" aria-label="${n} trên ${of} sao">${Array.from({ length: of }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < n ? 'on' : ''}">${STAR}</svg>`).join('')}</span>`;
   // a button: key is the key it presses, act a line of ACT below; o: cls, icon, tip (its name when it shows only a picture), on, sub
-  const btn = (label, key, o = {}) => `<button type="button" class="b ${o.cls || ''}${o.on ? ' on' : ''}" ${key ? `data-k="${key}"` : ''}${o.act ? ` data-a="${o.act}"` : ''}${o.v !== undefined ? ` data-v="${esc(o.v)}"` : ''}${o.tip ? ` title="${esc(o.tip)}" aria-label="${esc(o.tip)}"` : ''}${o.on !== undefined ? ` aria-pressed="${!!o.on}"` : ''}>${o.icon ? ic(o.icon) : ''}${label ? `<span>${label}${o.sub ? `<small>${o.sub}</small>` : ''}</span>` : ''}</button>`;
+  const sign = (key, o) => TOUCH || o.nokey || !(o.kb || key) ? '' : `<kbd>${o.kb || keyName(key)}</kbd>`; // on a computer every button shows its key
+  const btn = (label, key, o = {}) => `<button type="button" class="b ${o.cls || ''}${o.on ? ' on' : ''}" ${key ? `data-k="${key}"` : ''}${o.act ? ` data-a="${o.act}"` : ''}${o.v !== undefined ? ` data-v="${esc(o.v)}"` : ''}${o.tip ? ` title="${esc(o.tip)}" aria-label="${esc(o.tip)}"` : ''}${o.on !== undefined ? ` aria-pressed="${!!o.on}"` : ''}>${o.icon ? ic(o.icon) : ''}${label ? `<span>${label}${o.sub ? `<small>${o.sub}</small>` : ''}</span>` : ''}${sign(key, o)}</button>`;
   const PIC = {}; let pics = null; // pictures of the pieces: taken from the 3D models, one a frame; drawn ones until then
   const pic = t => PIC[t] || (t === 'erase' ? '' : `assets/icons/${t}.png`);
   function takePictures() {
@@ -24,7 +25,7 @@ const UI = (() => {
   const img = t => `<img src="${pic(t)}" data-p="${t}" alt="" draggable="false">`;
   const brush = c => `<svg class="brush" viewBox="0 0 48 48"><rect x="7" y="9" width="30" height="13" rx="6" fill="${c || '#fffaf2'}" stroke="#cbb8a2" stroke-width="1.500"/><path d="M37 15h4v9H24v6" fill="none" stroke="#8d7f74" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.500" y="29" width="7" height="13" rx="3.500" fill="#d99b62"/></svg>`;
   const eraser = '<svg class="brush" viewBox="0 0 48 48"><g transform="rotate(-38 24 24)"><rect x="8" y="16" width="32" height="17" rx="6" fill="#f3a193"/><path d="M8 22a6 6 0 0 1 6-6h9v17h-9a6 6 0 0 1-6-6z" fill="#fffaf2"/></g></svg>';
-  const styleSwitch = () => `<div class="seg" role="group" aria-label="Kiểu nhà">${[['modern', 'Hiện đại'], ['japan', 'Mái Nhật']].map(([v, l]) => btn(l, '', { act: 'style', v, on: roofStyle === v })).join('')}</div>`;
+  const styleSwitch = () => `<div class="seg" role="group" aria-label="Kiểu nhà">${ROOFS.map(r => btn(r.name, '', { act: 'style', v: r.k, on: roofStyle === r.k })).join('')}</div>`;
   const dearer = t => (PRICE[t] || 1) > 1 ? ' up' : (PRICE[t] || 1) < 1 ? ' dn' : '', small = () => innerHeight < 560;
 
   // ---- What each part shows. A slot is written again only when its words change; LIVE numbers are filled in apart. -----
@@ -34,7 +35,7 @@ const UI = (() => {
       if (scene !== 'title') return ''; const s = state, L = ['orders', 'free', 'guest'].filter(m => s.saves[m]), K = { orders: 'KeyC', free: 'KeyV', guest: 'KeyJ' };
       return `<div class="left"><h1>Nhà Xinh</h1><p class="tag">Dựng nhà cho khách trước khi hết giờ và hết tiền</p>
         ${L.length ? `<div class="go">${L.map((m, i) => btn('Chơi tiếp', K[m], { cls: i ? 'soft' : 'main', sub: esc(saveLine(s.saves[m])) })).join('')}</div>` : ''}
-        <div class="orders">${ORDERS.map((o, i) => `<button type="button" class="b order" data-k="${i ? 'Digit' + (i + 1) : 'Enter'}"><span><small>Đơn ${i + 1}</small>${esc(o.name)}</span>${stars(s.best[i])}</button>`).join('')}</div>
+        <div class="orders">${ORDERS.map((o, i) => `<button type="button" class="b order" data-k="${i ? 'Digit' + (i + 1) : 'Enter'}"><span><small>Đơn ${i + 1}</small>${esc(o.name)}</span>${stars(s.best[i])}${sign(i ? 'Digit' + (i + 1) : 'Enter', {})}</button>`).join('')}</div>
         <div class="row">${btn('Khách lạ', 'KeyK', { cls: 'soft', sub: s.bestRun.n ? `Kỷ lục ${s.bestRun.n} khách` : 'Mỗi khách một yêu cầu' })}${btn('Xây tự do', 'KeyF', { cls: 'soft', sub: 'Không giới hạn tiền, giờ' })}</div></div>
         <div class="tr">${btn('Cách chơi', '', { act: 'how', cls: 'soft' })}${document.documentElement.requestFullscreen ? btn('', '', { act: 'full', cls: 'rd', icon: 'full', tip: 'Toàn màn hình' }) : ''}${btn('', 'KeyM', { cls: 'rd', icon: muted ? 'mute' : 'sound', tip: 'Bật hoặc tắt tiếng (M)' })}</div>
         <div class="br">${styleSwitch()}</div>`;
@@ -43,25 +44,25 @@ const UI = (() => {
       if (!building()) return ''; const s = state, free = s.mode === 'free', w = s.walk;
       if (w) return `<div class="foot card"><b>Bạn đang đi trong nhà</b><p>${esc(tk('Mũi tên hoặc click để đi · T hoặc V để ra ngoài · đồng hồ đang dừng'))}</p></div><div class="tr">${btn('Ra ngoài', 'KeyT', { cls: 'main' })}</div>`;
       const pv = s.preview, ck = s.ck || [], ok = ck.filter(l => l.ok).length, open = reqOpen();
-      return `<div class="tl">${btn('', 'KeyP', { cls: 'rd', icon: 'pause', tip: 'Tạm dừng (P)' })}${free ? '<div class="chip">Xây tự do</div>' : btn(`Khách cần ${ok}/${ck.length}`, '', { act: 'req', cls: 'chip', on: open, icon: 'down' })}</div>
-        ${free ? '' : `<div class="mid"><div class="stat" data-w="money">${ic('coin')}<b data-l="money"></b></div><div class="stat" data-w="time">${ic('clock')}<b data-l="time"></b></div></div>`}
-        <div class="tr">${pv ? '' : btn('Xem nhà', 'KeyV', { cls: 'soft', icon: 'eye', tip: 'Xem nhà hoàn thành (V)' })}${free ? '' : btn('Nộp nhà', 'Enter', { cls: 'main', icon: 'check', tip: 'Nộp nhà cho khách (Enter)' })}</div>
-        ${pv ? `<div class="foot view">${btn('Xây tiếp', 'KeyV', { cls: 'main' })}${btn('Vào trong nhà', 'KeyT', { cls: 'soft', icon: 'walk' })}${btn('Xây tay', '', { act: 'craft', cls: 'soft', icon: 'hammer', tip: 'Tự tay dựng nhà ở góc nhìn thứ nhất (H)' })}${styleSwitch()}</div>`
-          : `<div class="side">${btn('', 'KeyQ', { cls: 'rd', icon: 'left', tip: 'Xoay khung nhìn sang trái (Q)' })}${btn('', 'KeyE', { cls: 'rd', icon: 'right', tip: 'Xoay khung nhìn sang phải (E)' })}${btn('', 'KeyZ', { cls: 'rd', icon: 'undo', tip: 'Hoàn tác (Z)' })}${free || s.run ? '' : btn('', 'KeyB', { cls: 'rd', icon: 'plan', on: s.showPlan, tip: 'Bản vẽ của khách (B)' })}${btn('', '', { act: 'hand', cls: 'rd', icon: 'hand', on: s.tool === 'hand', tip: 'Kéo để dịch khung nhìn' })}</div>`}
-        ${s.multi && !pv ? `<div class="floors seg">${[0, 1].map(l => btn('Tầng ' + (l + 1), '', { act: 'lvl', v: l, on: s.lvl === l })).join('')}</div>` : ''}`;
+      return `<div class="tl">${btn('', 'KeyP', { cls: 'rd', icon: 'pause', tip: 'Tạm dừng (P)' })}${s.drawing ? '<div class="chip paper">Bàn vẽ</div>' : ''}${free ? s.drawing ? '' : '<div class="chip">Xây tự do</div>' : btn(`Khách cần ${ok}/${ck.length}`, '', { act: 'req', cls: 'chip', on: open, icon: 'down' })}</div>
+        ${free ? '' : `<div class="mid"><div class="stat" data-w="money">${ic('coin')}<b data-l="money"></b></div><div class="stat${s.drawing ? ' held' : ''}" data-w="time">${ic('clock')}<b data-l="time"></b></div></div>`}
+        <div class="tr">${pv ? '' : btn('Xem nhà', 'KeyV', { cls: 'soft', icon: 'eye', tip: 'Xem nhà hoàn thành (V)' })}${s.drawing ? btn('Ra xây', 'Enter', { cls: 'main', icon: 'hammer', tip: 'Cầm bản vẽ ra bãi đất xây (Enter)' }) : free || pv ? '' : btn('Nộp nhà', 'Enter', { cls: 'main', icon: 'check', tip: 'Nộp nhà cho khách (Enter)' })}</div>
+        ${pv ? `<div class="foot view">${btn('Xây tiếp', 'KeyV', { cls: 'main' })}${s.drawing || !W3.ok ? btn('Vào trong nhà', 'KeyT', { cls: 'soft', icon: 'walk' }) : ''}${styleSwitch()}</div>`
+          : `<div class="side">${btn('', 'KeyQ', { cls: 'rd', icon: 'left', tip: 'Xoay khung nhìn sang trái (Q)' })}${btn('', 'KeyE', { cls: 'rd', icon: 'right', tip: 'Xoay khung nhìn sang phải (E)' })}${btn('', 'KeyZ', { cls: 'rd', icon: 'undo', tip: 'Hoàn tác (Z)' })}${free || s.run ? '' : btn('', 'KeyB', { cls: 'rd', icon: 'plan', on: s.showPlan, tip: 'Bản vẽ của khách (B)' })}${btn('', '', { act: 'hand', cls: 'rd', icon: 'hand', on: s.tool === 'hand', tip: 'Kéo để dịch khung nhìn', kb: '`' })}</div>`}
+        ${s.multi && !pv ? `<div class="floors seg">${[0, 1].map(l => btn('Tầng ' + (l + 1), '', { act: 'lvl', v: l, on: s.lvl === l, kb: s.lvl === l ? '' : 'Tab' })).join('')}</div>` : ''}`;
     },
     req() { // what the client wants
-      if (!building() || state.mode === 'free' || state.walk || !reqOpen()) return ''; const s = state, o = jobAt(s.order);
+      if (!(building() || (onSite() && !cover())) || state.mode === 'free' || state.walk || !reqOpen()) return ''; const s = state, o = jobAt(s.order);
       return `<div class="card req"><h2>${esc(o.name)}</h2><small>${s.run ? `Khách thứ ${s.run.n + 1}, ${esc(GUEST.job.twist)}` : `Đơn ${s.order + 1} trên ${ORDERS.length}`}</small><p>${say(o)}</p><ul>${(s.ck || []).map(l => `<li class="${l.ok ? 'ok' : ''}"><i>${l.ok ? ic('check') : ''}</i>${esc(l.label)}<b>${reqText(l)}</b></li>`).join('')}</ul></div>`;
     },
     wish() {
-      const s = state, w = s.wish; if (!building() || s.walk || s.preview || !w || w.st === 'late' || (w.st === 'done' && small())) return ''; const ok = wishPaid(s), nm = PIECE[w.t].name;
+      const s = state, w = s.wish; if (!(building() || (onSite() && !cover())) || s.walk || s.preview || !w || w.st === 'late' || (w.st === 'done' && small())) return ''; const ok = wishPaid(s), nm = PIECE[w.t].name;
       return w.st === 'open' ? `<button type="button" class="b card wish" data-a="tool" data-v="${w.t}">${img(w.t)}<span><b>Khách gọi điện <em data-l="wish"></em></b>${small() ? `Thêm ${nm.toLowerCase()} giúp em nhé!` : esc(WISH_SAY[w.t])}<small>Kịp giờ được thêm ${money(wishPay(w.t))}</small></span></button>`
         : `<div class="card wish done">${img(w.t)}<span><b>Quà của khách</b><small>${ok ? 'Đã thưởng ' + money(wishPay(w.t)) : 'Đặt lại món này để giữ quà'}</small></span></div>`;
     },
     tray() {
       const s = state; if (!building() || s.walk || s.preview) return ''; const asked = s.wish && s.wish.st === 'open' ? s.wish.t : '', obj = PIECE[s.tool] && PIECE[s.tool].layer === 'obj';
-      return `<div class="tabs">${SHELF.map(([n, l], i) => btn(n, '', { act: 'tab', v: i, on: s.tab === i, cls: asked && l.includes(asked) ? 'ask' : '' })).join('')}</div><div class="tiles">${SHELF[s.tab][1].map(t => `<button type="button" class="b tile${s.tool === t ? ' on' : ''}${t === asked ? ' ask' : ''}" data-a="tool" data-v="${t}" aria-pressed="${s.tool === t}"${KEYOF[t] ? ` title="Phím ${KEYOF[t]}"` : ''}>${t === 'paint' ? brush(s.paintCol) : t === 'erase' ? eraser : img(t)}<b>${t === 'erase' ? 'Xoá' : PIECE[t].name}</b><small class="${dearer(t)}">${t === 'erase' ? 'Lấy lại tiền' : money(unit(t))}</small></button>`).join('')}</div>${obj ? btn('Xoay', 'KeyR', { cls: 'tile turn', icon: 'turn', tip: 'Xoay món sắp đặt (R)' }) : ''}`;
+      return `<div class="tabs">${SHELF.map(([n, l], i) => btn(n, '', { act: 'tab', v: i, on: s.tab === i, cls: asked && l.includes(asked) ? 'ask' : '' })).join('')}</div><div class="tiles">${SHELF[s.tab][1].map(t => `<button type="button" class="b tile${s.tool === t ? ' on' : ''}${t === asked ? ' ask' : ''}" data-a="tool" data-v="${t}" aria-pressed="${s.tool === t}">${KEYOF[t] ? sign('', { kb: KEYOF[t] }) : ''}${t === 'paint' ? brush(s.paintCol) : t === 'erase' ? eraser : img(t)}<b>${t === 'erase' ? 'Xoá' : PIECE[t].name}</b><small class="${dearer(t)}">${t === 'erase' ? 'Lấy lại tiền' : money(unit(t))}</small></button>`).join('')}</div>${obj ? btn('Xoay', 'KeyR', { cls: 'tile turn', icon: 'turn', tip: 'Xoay món sắp đặt (R)' }) : ''}`;
     },
     paint() {
       const s = state; if (!building() || s.walk || s.preview || s.tool !== 'paint') return ''; const sw = (c, n) => `<button type="button" class="sw${c === s.paintCol ? ' on' : ''}${c ? '' : ' none'}" data-a="col" data-v="${c || ''}" style="--c:${c || '#fffaf2'}" aria-label="${esc(n || c || 'gỡ sơn')}"></button>`;
@@ -72,14 +73,39 @@ const UI = (() => {
       const s = state, S = curB(s); if (!building() || s.sel === null || !S.obj[s.sel] || (s.drag && s.drag.rec.length)) return '';
       return `<b>${PIECE[S.obj[s.sel].t].name}</b>${btn('Xoay', '', { act: 'turn', icon: 'turn' })}${btn('Cất đi', '', { act: 'stow', icon: 'bin' })}${btn('Xong', '', { act: 'drop', cls: 'main' })}`;
     },
-    toast() { const s = state; return building() && s.msgT > 0 && s.msg ? esc(s.msg) : ''; },
+    toast() { const s = state; return (building() || onSite()) && s.msgT > 0 && s.msg ? esc(s.msg) : ''; },
     modal() {
       const s = state;
-      if (s.how) return `<div class="card box how"><h2>Cách chơi</h2><ul><li>Chọn một món ở khay dưới, rồi chạm vào ô để đặt. Giữ và kéo để xây tường, lát sàn cho nhanh.</li><li>Chạm vào món đã đặt để chọn, rồi kéo đi chỗ khác, xoay hoặc cất đi.</li><li>${TOUCH ? 'Hai ngón: kéo để dịch khung, chụm để phóng to.' : 'Cuộn chuột để phóng to, W A S D để dịch khung.'}</li><li>Đủ yêu cầu thì được 2 sao. Còn dư tiền thì được 3 sao.</li></ul>
-        ${TOUCH ? '' : '<p class="keys"><kbd>Q</kbd><kbd>E</kbd> xoay khung nhìn, <kbd>R</kbd> xoay đồ, <kbd>Z</kbd> hoàn tác, <kbd>B</kbd> bản vẽ, <kbd>G</kbd> sơn, <kbd>X</kbd> xoá, <kbd>Tab</kbd> đổi tầng, <kbd>V</kbd> xem nhà, <kbd>T</kbd> vào trong nhà, <kbd>H</kbd> xây tay, <kbd>Enter</kbd> nộp nhà, <kbd>P</kbd> tạm dừng</p>'}<div class="row">${btn('Đã hiểu', '', { act: 'how', cls: 'main' })}</div></div>`;
+      if (s.how) return `<div class="card box how"><h2>Cách chơi</h2><ul><li>Lấy ván ở đống ván, đem tới chỗ xanh rồi đặt xuống. Giữ nút để đóng búa.</li><li>${TOUCH ? 'Cần bên trái để đi, kéo bên phải để nhìn. Nút lớn tự đổi thành Lấy, Đặt hoặc Đóng búa.' : 'W A S D để đi, chuột để nhìn, giữ E hoặc giữ chuột để làm việc.'}</li><li>Mở Bản vẽ để xem còn thiếu gì, lúc đó đồng hồ dừng. Chạm vào chỗ thiếu để đánh dấu ngoài bãi đất.</li><li>Đủ yêu cầu thì được 2 sao. Còn dư tiền thì được 3 sao.</li></ul>
+        ${TOUCH ? '' : '<p class="keys"><b>Khi xây:</b> <kbd>E</kbd> làm việc, <kbd>B</kbd> bản vẽ, <kbd>N</kbd> ghim bản nhỏ, <kbd>1</kbd> đến <kbd>7</kbd> chọn đồ, <kbd>X</kbd> gỡ, <kbd>Q</kbd> cất, <kbd>R</kbd> xoay đồ, <kbd>V</kbd> xem nhà, <kbd>L</kbd> ngày đêm, <kbd>Shift</kbd> chạy, <kbd>Enter</kbd> nộp nhà<br><b>Ở bàn vẽ:</b> <kbd>Q</kbd><kbd>E</kbd> xoay khung nhìn, <kbd>R</kbd> xoay đồ, <kbd>Z</kbd> hoàn tác, <kbd>G</kbd> sơn, <kbd>X</kbd> xoá, <kbd>Tab</kbd> đổi tầng, <kbd>Enter</kbd> ra xây</p>'}<div class="row">${btn('Đã hiểu', '', { act: 'how', cls: 'main' })}</div></div>`;
+      if (onSite() && s.roofAsk) return `<div class="card box roofs"><h2>Chọn mái cho căn nhà</h2><div class="row">${ROOFS.map((r, i) => `<button type="button" class="b" data-a="roof" data-v="${r.k}">${roofPic(r.k)}<span>${r.name}<small>${r.note}</small></span>${sign('Digit' + (i + 1), {})}</button>`).join('')}</div></div>`;
+      if (onSite() && s.handAsk) { const c = s.tour.craft, n = siteLeft(c) + siteStuck(c) || paintNeed(c), bad = (s.ck || []).filter(l => !l.ok).length; return `<div class="card box"><h2>Nhà chưa xong đâu</h2><p>Bản vẽ còn ${n} món chưa làm${bad ? `, khách còn ${bad} yêu cầu chưa đạt` : ''}. Nộp luôn thì dễ bị ít sao.</p><div class="row">${btn('Xây tiếp', 'Escape', { cls: 'main' })}${btn('Nộp luôn', 'Enter', { cls: 'soft' })}</div></div>`; }
       if (scene === 'title' && s.ask) return `<div class="card box"><h2>Bạn đang có một căn nhà xây dở</h2><p>${esc(saveLine(s.saves[s.ask.mode]))}. Chơi mới sẽ xoá bản này${s.ask.mode !== 'free' ? ', kỷ lục vẫn giữ' : ''}.</p><div class="row">${btn('Chơi tiếp', 'KeyC', { cls: 'main' })}${btn('Chơi mới', 'KeyN', { cls: 'soft' })}${btn('Quay lại', 'Escape', { cls: 'soft' })}</div></div>`;
       if (scene === 'pause') return `<div class="card box"><h2>Tạm dừng</h2><p>${saveOk ? 'Nhà của bạn đã được lưu trên máy này.' : 'Trình duyệt đang chặn lưu game, tải lại trang sẽ mất nhà.'}</p><div class="col">${btn('Chơi tiếp', 'KeyP', { cls: 'main' })}<div class="row">${btn('Cách chơi', '', { act: 'how', cls: 'soft' })}${btn(muted ? 'Bật tiếng' : 'Tắt tiếng', 'KeyM', { cls: 'soft', icon: muted ? 'mute' : 'sound' })}${btn('Màn hình chính', 'KeyT', { cls: 'soft', icon: 'home' })}</div></div></div>`;
       return '';
+    },
+    site() { // on the lot: clock, money and the few buttons round the edge
+      if (!onSite()) return ''; const s = state, c = s.tour.craft, free = s.mode === 'free', ck = s.ck || [], ok = ck.filter(l => l.ok).length; if (s.planOpen || s.roofAsk || s.tour.show > 0) return ''; const done = !siteLeft(c) && ck.every(l => l.ok), g = c.goal;
+      const said = s.handAsk || s.how ? '' : c.learn >= 0 ? `<b>${c.learn + 1}/${LEARN.length}</b>${LEARN[c.learn].say()}` : g && g.say;
+      return `<div class="tl">${btn('', 'KeyP', { cls: 'rd', icon: 'pause', tip: 'Tạm dừng (P)' })}${free ? '' : btn(`Khách cần ${ok}/${ck.length}`, '', { act: 'req', cls: 'chip', on: reqOpen(), icon: 'down' })}</div>
+        ${free ? '' : `<div class="mid"><div class="stat" data-w="money">${ic('coin')}<b data-l="money"></b></div><div class="stat${c.learn >= 0 ? ' held' : ''}" data-w="time">${ic('clock')}<b data-l="time"></b></div></div>`}
+        <div class="tr">${s.mode === 'orders' ? '' : btn('Bàn vẽ', 'KeyT', { cls: 'soft', icon: 'plan', tip: 'Về bàn vẽ để sửa bản vẽ (T)' })}${free ? btn('Xem nhà', 'KeyV', { cls: 'soft', icon: 'eye' }) : btn('Nộp nhà', 'Enter', { cls: done ? 'main ready' : 'soft', icon: 'check', tip: 'Nộp nhà cho khách (Enter)' })}</div>
+        ${said ? `<p class="say${c.learn >= 0 ? ' learn' : ''}">${said}</p>` : ''}`;
+    },
+    keys() { // the small round buttons beside the big one
+      if (!onSite() || cover() || state.tour.rest) return ''; const s = state, c = s.tour.craft, h = c.hand;
+      return `${c.rm ? btn('Gỡ', 'KeyX', { cls: 'pad', tip: 'Gỡ ' + c.rm.name }) : ''}${h && h.k === 'obj' && c.target && c.target.extra ? btn('Xoay', 'KeyR', { cls: 'pad' }) : ''}${h ? btn('Cất', 'KeyQ', { cls: 'pad', tip: 'Cất món đang cầm' }) : ''}${btn('Bản vẽ', 'KeyB', { cls: 'pad plan' + (c.learn === 4 ? ' ready' : ''), icon: 'plan' })}`;
+    },
+    pick() {
+      if (!onSite() || cover()) return ''; const L = sitePicks(); if (!L || !L.length) return '';
+      return `<div class="tiles">${L.map((p, i) => `<button type="button" class="b tile${p.on ? ' on' : ''}${p.hot ? ' hot' : ''}" data-a="pick" data-v="${p.k}">${sign('', { kb: p.k === '>' ? '0' : i + 1 })}${p.col ? `<i class="dab" style="--c:${p.col}"></i>` : p.k === '>' ? '<i class="more">•••</i>' : p.img === 'paint' ? brush(state.paintCol) : img(p.img)}<b>${esc(p.name.replace(' (gỡ sơn)', ''))}</b>${p.sub ? `<small>${p.sub}</small>` : ''}</button>`).join('')}</div>`;
+    },
+    mini() { return onSite() && state.pin && !cover() ? `<button type="button" class="b mini" data-k="KeyB" aria-label="Mở to bản vẽ">${planPic(state.tour.lv, false)}</button>` : ''; },
+    plan() {
+      const s = state; if (!onSite() || !s.planOpen) return ''; const c = s.tour.craft, lv = s.planLv, m = s.mark, J = c.jobs[lv], two = hasUpper(planOf(s)[1]) || hasUpper(s.b2), need = m && m.lv === lv && (HAULS.find(k => J[k].has(m.i)) || (J.obj.has(m.i) && 'obj'));
+      return `<div class="sheet"><div class="paperwrap">${planPic(lv, true)}</div><div class="info"><h2>Bản vẽ</h2>${two ? `<div class="seg">${[0, 1].map(l => btn('Tầng ' + (l + 1), '', { act: 'plv', v: l, on: lv === l, kb: lv === l ? '' : 'Tab' })).join('')}</div>` : ''}<ul>${planLines(c, lv)}</ul>
+        <p>${need ? `Đã đánh dấu. Chỗ đó đang sáng ngoài bãi đất, cần ${need === 'obj' ? nameOf(J.obj.get(m.i).t) : need === 'open' ? nameOf(J.open.get(m.i)) : HAUL[need].name}.` : siteLeft(c) ? 'Chạm vào chỗ xanh để đánh dấu ngoài bãi đất. Đồng hồ đang dừng.' : 'Đã xây đủ theo bản vẽ.'}</p>${s.roof ? styleSwitch() : ''}
+        <div class="foots">${btn(s.pin ? 'Bỏ ghim' : 'Ghim bản nhỏ', 'KeyN', { cls: 'soft', on: s.pin })}${s.mode === 'orders' ? '' : btn('Sửa bản vẽ', 'KeyT', { cls: 'soft' })}${btn('Xây tiếp', 'KeyB', { cls: 'main' })}</div></div></div>`;
     },
     review() {
       const s = state, g = s.review; if (scene !== 'review') return '';
@@ -94,34 +120,70 @@ const UI = (() => {
       return `<div class="card box wide"><h2 class="huge">${s.score} trên ${ORDERS.length * 3} sao</h2><p>${done ? 'Bạn là kiến trúc sư được khách tin cậy!' : `Cần ${tune.stars_goal} sao để hoàn thành. Chơi lại để lấy thêm sao nhé.`}</p><div class="sum">${ORDERS.map((o, i) => `<div><small>Đơn ${i + 1}</small>${esc(o.name)}${stars(s.stars[i] || 0)}</div>`).join('')}</div>${foot}</div>`;
     },
   };
-  const building = () => scene === 'play' && !state.tour;
-  const reqOpen = () => !state.preview && (state.reqOpen === null ? !small() && innerWidth >= 1180 : state.reqOpen);
+  const building = () => scene === 'play' && !state.tour, onSite = () => scene === 'play' && !!state.tour && !!state.tour.craft;
+  const cover = () => state.planOpen || state.roofAsk || state.handAsk || state.tour.show > 0; // something larger is in front of the lot
+  const roofPic = k => `<svg class="roofpic" viewBox="0 0 120 84" aria-hidden="true"><rect x="22" y="40" width="76" height="38" rx="4" fill="#fbf5ea"/><rect x="32" y="50" width="26" height="17" rx="2.500" fill="#a9d6ea"/><path d="M45 50v17" stroke="${roofOf(k).frame}" stroke-width="2"/><rect x="70" y="50" width="15" height="28" rx="2.500" fill="#c98f5e"/>${k === 'japan' ? '<path d="M10 43Q26 36 38 17h44q12 19 28 26-50 5-100 0z" fill="#59616e"/><path d="M36 17h48" stroke="#424955" stroke-width="5" stroke-linecap="round"/><path d="M24 35h72M31 27h58" stroke="#6f7886" stroke-width="2.500" stroke-linecap="round"/>' : '<rect x="13" y="31" width="94" height="10" rx="4" fill="#fffdf8" stroke="#dccdb9" stroke-width="1.500"/><rect x="52" y="24" width="32" height="5" rx="2" fill="#355a86" transform="rotate(-6 68 26)"/>'}</svg>`;
+  // ---- The drawing, from above: solid where it stands, dashed blue where it is still missing. big: with names, to tap on ----
+  const TINT = { bed: '#f3b9a8', sofa: '#f0a48c', table: '#d9b48a', plant: '#a5cf9b', lamp: '#f7d88c', stairs: '#d8b48c', tv: '#a9b4c4', wardrobe: '#d7a878', bookshelf: '#cfa070', fridge: '#c3d7e0', rug: '#e6c0c9', chair: '#e2b98d', stove: '#b9bfc9', sink: '#b5d6e6', counter: '#e0d3c2', tub: '#bfe0ec', toilet: '#e6ecef', basin: '#cfe5ee' };
+  const planBox = P => { let a = N, b = N, c = 0, d = 0; for (const S of [...P, state.b, state.b2]) for (let i = 0; i < N * N; i++) if (S.struct[i] || S.ground[i] || S.obj[i]) { a = Math.min(a, i % N); c = Math.max(c, i % N); b = Math.min(b, (i / N) | 0); d = Math.max(d, (i / N) | 0); } return c < a ? [2, 2, 10, 10] : [a - 0.6, b - 0.6, c - a + 2.2, d - b + 2.2]; };
+  function planPic(lv, big) {
+    const s = state, c = s.tour.craft, P = planOf(s), B = P[lv], S = lv ? s.b2 : s.b, J = c.jobs[lv], v = planBox(P); const out = [], label = [];
+    const tile = (i, f, o = 1) => { const x = i % N, y = (i / N) | 0; return `<rect x="${x + 0.04 * o}" y="${y + 0.04 * o}" width="${1 - 0.08 * o}" height="${1 - 0.08 * o}" rx=".12" ${f}/>`; }, todo = 'class="todo"', hit = i => big ? ` data-a="mark" data-v="${i}"` : '';
+    for (let i = 0; i < N * N; i++) if (S.ground[i]) out.push(tile(i, 'fill="#ecd2a8"', 0)); else if (J.floor.has(i)) out.push(tile(i, todo + hit(i)));
+    for (let i = 0; i < N * N; i++) {
+      const w = S.struct[i], q = B.struct[i], x = i % N, y = (i / N) | 0; if (!w && !q) continue; const t = w || q, miss = J.wall.has(i) || J.open.has(i), ax = alongX(w ? S : B, i);
+      if (w) out.push(tile(i, `fill="${w === 'wall' ? '#6b5a52' : w === 'door' ? '#c98f5e' : '#8ecbe6'}"`, 0)); if (miss) out.push(tile(i, 'class="todo hard"' + hit(i))); if (J.stuck.has(i)) out.push(tile(i, 'class="stuck"'));
+      if (t !== 'wall') { out.push(ax ? `<path d="M${x + 0.12} ${y + 0.5}h.76" class="sill ${t}"/>` : `<path d="M${x + 0.5} ${y + 0.12}v.76" class="sill ${t}"/>`); if (big) label.push([x + 0.5, y + 0.5, t === 'door' ? ['Cửa'] : t === 'window' ? ['Cửa', 'sổ'] : ['Cửa', 'sổ lớn'], w ? (w === 'door' ? '#fff' : '#24506a') : '#2b6ea6', 0.21]); }
+    }
+    const piece = (i, o, done) => { const j = o.tail === undefined || o.tail < 0 ? i : o.tail, x = Math.min(i % N, j % N), y = Math.min((i / N) | 0, (j / N) | 0), w = Math.abs(i % N - j % N) + 1, h = Math.abs(((i / N) | 0) - ((j / N) | 0)) + 1; out.push(`<rect x="${x + 0.1}" y="${y + 0.1}" width="${w - 0.2}" height="${h - 0.2}" rx=".22" ${done ? `fill="${TINT[o.t] || '#ddd'}" stroke="rgba(74,63,58,.35)" stroke-width=".04"` : 'class="todo"' + hit(i)}/>`); if (big) { const nm = PIECE[o.t].name; label.push([x + w / 2, y + h / 2, w === 1 && nm.length > 5 && nm.includes(' ') ? nm.split(/ (.*)/).filter(Boolean) : [nm], done ? '#4a3f3a' : '#2b6ea6', 0.25]); } };
+    S.obj.forEach((o, i) => { if (o && o.head === undefined) piece(i, o, true); }); J.obj.forEach((o, i) => piece(i, o, false));
+    if (big) label.forEach(([x, y, l, f, z]) => l.forEach((q, k) => out.push(`<text x="${x}" y="${y + (k - (l.length - 1) / 2) * z * 1.05}" fill="${f}" font-size="${z}">${q}</text>`)));
+    const L = c.L[lv], prop = (p, col, n) => p && big ? `<circle cx="${p.x}" cy="${p.z}" r=".34" fill="${col}"/>${big ? `<text x="${p.x}" y="${p.z + 0.55}" font-size=".24" fill="#4a3f3a">${n}</text>` : ''}` : ''; out.push(prop(L.pile, '#d6a874', 'Đống ván'), prop(L.crate, '#f0a48c', 'Thùng đồ'));
+    const m = s.mark; if (m && m.lv === lv) out.push(`<rect x="${m.i % N - 0.04}" y="${((m.i / N) | 0) - 0.04}" width="1.08" height="1.08" rx=".2" class="mark"/>`);
+    if (s.tour.lv === lv) out.push('<g class="me" data-me><path d="M0 0L-.75-1.500A1.700 1.700 0 0 1 .75-1.500z"/><circle r=".27"/></g>');
+    for (const p of [L.pile, L.crate]) if (p && big) { v[2] = Math.max(v[2], Math.min(N, p.x + 0.7) - v[0]); v[3] = Math.max(v[3], Math.min(N + 0.3, p.z + 0.9) - v[1]); }
+    return `<svg viewBox="${v.map(q => +q.toFixed(2)).join(' ')}" class="blue${big ? ' big' : ''}">${out.join('')}</svg>`;
+  }
+  const planLines = (c, lv) => { const P = planOf(state)[lv], J = c.jobs[lv], n = f => P.struct.filter(f).length, all = { floor: P.ground.reduce((a, b) => a + b, 0), wall: n(t => t === 'wall'), open: n(t => t && t !== 'wall'), obj: P.obj.filter(o => o && o.head === undefined).length }; return [['floor', 'Sàn'], ['wall', 'Tường'], ['open', 'Cửa'], ['obj', 'Đồ đạc']].filter(([k]) => all[k]).map(([k, l]) => `<li class="${J[k].size ? '' : 'ok'}"><i>${J[k].size ? '' : ic('check')}</i>${l}<b>${all[k] - J[k].size}/${all[k]}</b></li>`).join(''); };
+  const reqOpen = () => !state.preview && (state.reqOpen === null ? !onSite() && !small() && innerWidth >= 1180 : state.reqOpen);
   const LIVE = { money: () => money(state.budget - spentAll(state)), time: () => clockText(state.timeLeft), wish: () => state.wish ? clockText(state.wish.left) : '' };
   const LOW = { money: () => state.budget - spentAll(state) < state.budget * 0.1, time: () => state.timeLeft < tune.low_time };
   const ACT = {
-    style: v => setStyle(v), how: () => { state.how = !state.how; }, req: () => { state.reqOpen = !reqOpen(); }, tab: v => { state.tab = +v; }, lvl: v => { const s = state; s.lvl = +v; s.hover = null; s.sel = null; s.drag = null; },
+    style: v => { if (state.tour && state.tour.craft) siteRestyle(v); else { setStyle(v); if (state.roof) state.roof = v; } }, roof: v => siteRoof(v), pick: v => sitePick(v), plv: v => { state.planLv = +v; }, mark: v => { const m = state.mark, i = +v; state.mark = m && m.i === i && m.lv === state.planLv ? null : { lv: state.planLv, i }; },
+    how: () => { state.how = !state.how; }, req: () => { state.reqOpen = !reqOpen(); }, tab: v => { state.tab = +v; }, lvl: v => { const s = state; s.lvl = +v; s.hover = null; s.sel = null; s.drag = null; },
     tool: v => { const s = state; s.tool = s.tool === v ? 'hand' : v; s.sel = null; const t = SHELF.findIndex(q => q[1].includes(v)); if (t >= 0) s.tab = t; if (small()) s.reqOpen = false; }, hand: () => { state.tool = state.tool === 'hand' ? 'wall' : 'hand'; }, col: v => { state.paintCol = v || null; state.palAll = false; }, pal: () => { state.palAll = !state.palAll; },
-    turn: () => turnPiece(1), stow: () => stowPiece(), drop: () => { state.sel = null; }, craft: () => { state.preview = false; startCraft(); },
+    turn: () => turnPiece(1), stow: () => stowPiece(), drop: () => { state.sel = null; },
     full: () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* no lock */ } }).catch(() => {}); } catch (e) { /* no full screen here */ } },
   };
-  let armed = false;
-  for (const ev of ['pointerdown', 'click', 'contextmenu']) root.addEventListener(ev, e => {
-    e.stopPropagation(); if (ev === 'contextmenu') { e.preventDefault(); return; } startAudio(); if (ev !== 'click') { armed = true; return; }
-    const b = e.target.closest('button'), mine = armed || !e.detail; armed = false; if (!b || !mine) return; // a press that began on a button that has just gone is not a press on the one behind it
-    b.blur(); if (b.classList.contains('wait')) return;
-    if (b.dataset.k) hit.add(b.dataset.k); if (b.dataset.a) { ACT[b.dataset.a](b.dataset.v); sfx.tick(); }
-  });
+  // A click counts only on the button the press began on: buttons come and go, and a late click must not land on the one behind.
+  // On the lot a finger may be on the stick already, and phones make no click then, so there a press acts at once.
+  const same = b => b && [b.dataset.k, b.dataset.a, b.dataset.v].join(), run = b => { if (b.classList.contains('wait')) return; if (b.dataset.k) hit.add(b.dataset.k); if (b.dataset.a) { ACT[b.dataset.a](b.dataset.v); sfx.tick(); } };
+  let mine = null; const btnAt = e => e.target.closest('button,[data-a]');
+  root.addEventListener('contextmenu', e => { e.stopPropagation(); e.preventDefault(); });
+  root.addEventListener('pointerdown', e => { e.stopPropagation(); startAudio(); const b = btnAt(e); mine = same(b); if (b && onSite() && !cover()) { mine = ''; run(b); } });
+  root.addEventListener('click', e => { e.stopPropagation(); startAudio(); const b = btnAt(e), ok = !e.detail || (mine && mine === same(b)); mine = null; if (!b || !ok) return; if (b.blur) b.blur(); run(b); });
   root.addEventListener('keydown', e => { if ((e.code === 'Enter' || e.code === 'Space') && e.target.closest('button')) e.stopPropagation(); }); // the button takes it, not the game
   for (const k in SLOT) { const el = document.createElement('div'); el.className = 's-' + k; root.appendChild(el); slots[k] = { el, html: '' }; }
+  // the big round button stays the same element all the time, so a finger can rest on it while its word changes
+  const big = document.createElement('div'); big.className = 'act'; big.innerHTML = '<span></span><small></small><kbd>E</kbd>'; root.appendChild(big); let bigId = null, bigSig = '', bigX = 0, bigY = 0;
+  big.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); startAudio(); bigId = e.pointerId; bigX = e.clientX; bigY = e.clientY; hit.add('Act'); down.add('Act'); big.classList.add('prs'); });
+  addEventListener('pointermove', e => { if (e.pointerId !== bigId || !state.tour) return; const t = state.tour; t.yaw -= (e.clientX - bigX) * 0.006; t.pitch = clamp(t.pitch - (e.clientY - bigY) * 0.006, -1.2, 1.2); bigX = e.clientX; bigY = e.clientY; }, true); // sliding that finger looks around too
+  const letGo = e => { if (e.pointerId !== bigId) return; bigId = null; down.delete('Act'); big.classList.remove('prs'); }; addEventListener('pointerup', letGo, true); addEventListener('pointercancel', letGo, true);
+  function syncBig() {
+    const on = onSite() && !cover(), a = on && state.tour.craft.act, sig = on ? a ? a.k + a.label + (a.sub || '') : '-' : ''; if (sig === bigSig) return; bigSig = sig; big.style.display = on ? '' : 'none'; if (!on) { bigId = null; down.delete('Act'); big.classList.remove('prs'); return; }
+    big.dataset.k2 = a ? a.k : ''; big.classList.toggle('idle', !a); big.children[0].textContent = a ? a.label : state.tour.craft.hand ? 'Đi tiếp' : 'Tới mũi tên'; big.children[1].textContent = a && a.sub || '';
+  }
+  big.style.display = 'none';
   let lastTool = '';
   function sync() {
-    root.dataset.scene = scene; root.dataset.tool = state.tool; root.classList.toggle('dragging', !!(state.drag || state.stroke)); if (state.tool !== lastTool) { lastTool = state.tool; const t = SHELF.findIndex(q => q[1].includes(lastTool)); if (t >= 0 && !SHELF[state.tab][1].includes(lastTool)) state.tab = t; }
+    root.dataset.scene = scene; root.dataset.site = onSite() ? '1' : ''; root.dataset.tool = state.tool; root.classList.toggle('dragging', !!(state.drag || state.stroke)); if (state.tool !== lastTool) { lastTool = state.tool; const t = SHELF.findIndex(q => q[1].includes(lastTool)); if (t >= 0 && !SHELF[state.tab][1].includes(lastTool)) state.tab = t; }
     for (const k in SLOT) {
       const q = slots[k], h = SLOT[k](); if (h === q.html) continue; const sc = q.el.querySelector('.tiles,ul'), at = sc && [sc.scrollLeft, sc.scrollTop];
       if (k === 'toast' && !h) { q.el.classList.remove('show'); q.html = h; continue; }
       q.el.innerHTML = h; q.html = h; q.el.classList.toggle('show', !!h); const n = q.el.querySelector('.tiles,ul'); if (n && at) { n.scrollLeft = at[0]; n.scrollTop = at[1]; }
     }
     root.querySelectorAll('[data-l]').forEach(el => { const v = LIVE[el.dataset.l](); if (el.textContent !== v) el.textContent = v; }); root.querySelectorAll('[data-w]').forEach(el => el.classList.toggle('low', LOW[el.dataset.w]()));
+    syncBig(); const me = onSite() && root.querySelectorAll('[data-me]'); if (me) me.forEach(el => el.setAttribute('transform', `translate(${state.tour.x.toFixed(2)} ${state.tour.z.toFixed(2)}) rotate(${(-state.tour.yaw * 180 / Math.PI).toFixed(0)})`));
     if (slots.bar.html) placeBar(); if (scene !== 'title' || state.t > 0.8) takePictures();
   }
   function placeBar() { // the little bar follows the chosen piece, clear of the edges and the tray
