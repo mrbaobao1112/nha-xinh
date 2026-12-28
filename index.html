@@ -1078,11 +1078,9 @@ function startTour(d) { // the visitor starts on the lawn outside the front door
   s.tour = { x: ox, z: oz, yaw: Math.atan2(-fx, -fz), pitch: 0, dist: 0, phase: 0, moving: false, held: null, aim: null, use: null, eye: EYE, rest: null, reach: 0, lv: 0, y: 0, jy: 0, vy: 0 };
   fpHold(null); s.preview = false; s.stroke = null; s.walk = null;
 }
-function endTour() { // leaving: anything still in the hands goes back where it was picked up
-  const s = state, t = s.tour; if (!t) return;
-  landDrop(t); // a piece still in the air lands where it was thrown
+function putBack(t, B0, B1) { // the plant or lamp in the visitor's hands, back into the house
   if (t.held && !t.held.craft) {
-    const B = t.held.lv ? s.b2 : s.b, free = k => !B.obj[k] && !B.struct[k] && !(t.held.lv && isHole(s.b, k)) && (!t.held.lv || analyze(s.b).encl[k] || s.b.struct[k]);
+    const B = t.held.lv ? B1 : B0, free = k => !B.obj[k] && !B.struct[k] && !(t.held.lv && isHole(B0, k)) && (!t.held.lv || analyze(B0).encl[k] || B0.struct[k]);
     let i = t.held.from;
     if (!free(i)) { // that spot has been taken: the nearest free tile
       let best = -1, bd = 1e9;
@@ -1091,6 +1089,11 @@ function endTour() { // leaving: anything still in the hands goes back where it 
     }
     if (i >= 0) { B.obj[i] = { t: t.held.t, r: t.held.r, on: t.held.on }; B.rev++; }
   }
+}
+function endTour() { // leaving: anything still in the hands goes back where it was picked up
+  const s = state, t = s.tour; if (!t) return;
+  landDrop(t); // a piece still in the air lands where it was thrown
+  putBack(t, s.b, s.b2);
   if (t.craft) craftDiscard(t);
   if (t.craft) { t.crafts.forEach(c => FP.scene.remove(c.group)); if (FP.hammer) FP.hammer.visible = false; s.craftMask = null; } // the 2D house was never changed: leaving drops the unfinished work
   fpHold(null); s.tour = null; document.exitPointerLock && document.exitPointerLock();
@@ -1704,6 +1707,102 @@ function drawTour(s) {
   }
 }
 
+// ---- Saving: the game keeps itself in this browser, one slot per mode, plus the best stars of each order ------
+const SAVE_V = 1, SAVE_KEY = { orders: 'nhaxinh.save.orders', free: 'nhaxinh.save.free' }, BEST_KEY = 'nhaxinh.best';
+const SAVE_ON = params.get('manual') !== '1'; // a check that drives the game never touches the player's saves
+let saveOk = SAVE_ON, saveAge = 0, saveSig = ''; // saveOk: the last write went through; saveAge: seconds of play since it
+function store(key, val) { // reads (one argument) or writes; a browser that blocks storage only costs the save, never the game
+  if (!SAVE_ON) return null;
+  try {
+    if (val === undefined) return JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify(val)); saveOk = true;
+  } catch (e) { if (val !== undefined) saveOk = false; }
+  return null;
+}
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const cleanStars = a => ORDERS.map((_, i) => Array.isArray(a) && isInt(a[i], 0, 3) ? a[i] : 0);
+function packBoard(S) { return { ground: S.ground.join(''), struct: S.struct, obj: S.obj.map((o, i) => o && { i, ...o }).filter(Boolean), paint: S.paint }; }
+function unpackBoard(d, lv) { // throws on anything the game could not have written
+  const S = newBoard(lv), n = N * N, bad = () => { throw new Error('bad save'); };
+  if (typeof d.ground !== 'string' || d.ground.length !== n || /[^01]/.test(d.ground) || d.struct.length !== n) bad();
+  for (let i = 0; i < n; i++) {
+    const t = d.struct[i]; if (t !== '' && !(Object.hasOwn(PIECE, t) && PIECE[t].layer === 'struct')) bad();
+    S.ground[i] = +d.ground[i]; S.struct[i] = t;
+  }
+  for (const { i, t, r, tail, head, on } of d.obj) {
+    if (!isInt(i, 0, n - 1) || S.obj[i] || S.struct[i] || !Object.hasOwn(PIECE, t) || PIECE[t].layer !== 'obj' || !isInt(r, 0, 3)) bad();
+    const o = S.obj[i] = { t, r }; if (tail !== undefined) o.tail = tail; if (head !== undefined) o.head = head; if (typeof on === 'boolean') o.on = on;
+  }
+  S.obj.forEach((o, i) => { // the two tiles of a big piece name each other
+    if (!o) return; if (!!BIG[o.t] !== (o.tail !== undefined || o.head !== undefined)) bad();
+    if (o.tail !== undefined && !(isInt(o.tail, 0, n - 1) && S.obj[o.tail] && S.obj[o.tail].head === i)) bad();
+    if (o.head !== undefined && !(isInt(o.head, 0, n - 1) && S.obj[o.head] && S.obj[o.head].tail === i)) bad();
+  });
+  for (const k in d.paint) { const m = /^(\d+):[0-3]$/.exec(k); if (!m || +m[1] >= n || !/^#[0-9a-f]{6}$/i.test(d.paint[k])) bad(); S.paint[k] = d.paint[k]; }
+  S.rev = 1; return S;
+}
+function saveNow() {
+  const s = state; if (!SAVE_ON || !s || !s.live) return;
+  const rec = { v: SAVE_V, mode: s.mode, order: s.order, stars: cleanStars(s.stars), tries: s.tries };
+  if (scene === 'results') rec.done = true;
+  else if (scene === 'review') { // the client has graded: what is left is the next order, or this one again from an empty lot
+    if (s.review.stars >= 1) { if (s.order < ORDERS.length - 1) rec.order++; else rec.done = true; }
+  } else {
+    const B0 = snap(s.b), B1 = snap(s.b2), t = s.tour, d = t && t.drop;
+    if (d && !d.craft) { const B = d.lv ? B1 : B0; if (!B.obj[d.i] && !B.struct[d.i]) B.obj[d.i] = { t: d.t, r: d.r, on: d.on }; } // in the air: it lands
+    if (d && d.craft && !d.sp.plan && [d.sp.i, d.sp.j].every(k => k < 0 || !(t.craft.lv ? B1 : B0).obj[k] && !(t.craft.lv ? B1 : B0).struct[k])) { // a new piece from the crate, on its way to its spot
+      const B = t.craft.lv ? B1 : B0, { i, j } = d.sp; B.obj[i] = j >= 0 ? { t: d.t, r: d.r, tail: j } : { t: d.t, r: d.r }; if (j >= 0) B.obj[j] = { t: d.t, r: d.r, head: i };
+    }
+    if (t) putBack(t, B0, B1);
+    Object.assign(rec, { b: packBoard(B0), b2: packBoard(B1), timeLeft: s.timeLeft, lvl: s.lvl, cam: s.cam });
+  }
+  store(SAVE_KEY[s.mode], rec); saveAge = 0; saveSig = saveMark();
+}
+const saveMark = () => [state.b.rev, state.b2.rev, state.order, state.lvl, state.cam].join();
+function autoSave(was) { // after every step: at once when the scene changes, within a second of a change, every five while the clock runs
+  if (!state.live) return;
+  if (scene !== was) { saveNow(); return; }
+  if (scene !== 'play') return;
+  saveAge += STEP;
+  if (saveAge >= 1 && (saveMark() !== saveSig || (state.mode === 'orders' && saveAge >= 5))) saveNow();
+}
+function readSave(mode) { // the saved game, checked and ready to play; null when there is none, or it is damaged or from another version
+  const d = store(SAVE_KEY[mode]);
+  try {
+    if (!d || d.v !== SAVE_V || d.mode !== mode || !isInt(d.order, 0, ORDERS.length - 1)) return null;
+    const R = { mode, order: d.order, stars: cleanStars(d.stars), tries: isInt(d.tries, 0, 1e6) ? d.tries : 0, done: d.done === true };
+    if (d.b) {
+      if (!Number.isFinite(d.timeLeft)) return null;
+      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.timeLeft, 1, tune['time' + (d.order + 1)]), lvl: d.lvl === 1 && (mode === 'free' || ORDERS[d.order].levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0 });
+    }
+    R.score = R.stars.reduce((a, b) => a + b, 0);
+    return R.score || (R.b && (hasUpper(R.b) || hasUpper(R.b2))) ? R : null; // an empty lot with no stars is nothing to come back to
+  } catch (e) { return null; }
+}
+const readBest = () => { const d = store(BEST_KEY); return cleanStars(d && d.v === SAVE_V ? d.stars : null); };
+function keepBest(i, n) { const b = readBest(); if (n <= b[i]) return false; b[i] = n; store(BEST_KEY, { v: SAVE_V, stars: b }); return saveOk; }
+function newGame(mode, i) { reset(mode); startOrder(i); state.live = true; saveNow(); }
+function askNew(mode, i) { // a new game writes over the saved one of the same mode, so ask when there is something to lose
+  const R = state.saves[mode]; if (R && !R.done) state.ask = { mode, order: i }; else newGame(mode, i);
+}
+function resume(mode) { // back to the saved game, paused so that the clock waits for the player
+  const R = readSave(mode); if (!R) { state.saves[mode] = null; return; }
+  reset(mode); const s = state; s.stars = R.stars; s.score = R.score; s.tries = R.tries; startOrder(R.order);
+  if (R.b) { s.b = R.b; s.b2 = R.b2; s.timeLeft = R.timeLeft; s.lvl = R.lvl; s.cam = R.cam; }
+  if (mode === 'orders') s.ck = checklist(s.b, s.b2, s.order);
+  s.live = true; scene = R.done ? 'results' : 'pause'; saveNow();
+}
+function goTitle() { saveNow(); endTour(); reset(); } // the house stays in its slot
+const saveLine = R => R.mode === 'free' ? 'Nhà xây tự do' : R.done ? `Đã xong ${ORDERS.length} đơn · ${R.score} sao` : `Đơn ${R.order + 1} · còn ${clockText(R.b ? R.timeLeft : tune['time' + (R.order + 1)])} · ${R.score} sao`;
+function titleBoxes() { // what a mouse can click on the title: { x, y, w, h, k: the key it presses, l: big line, sub }
+  const s = state;
+  if (s.ask) return [['KeyC', 'Chơi tiếp bản cũ', 'C'], ['KeyN', 'Chơi mới', 'N'], ['Escape', 'Quay lại', 'Esc']].map(([k, l, sub], i) => ({ k, l, sub, x: W / 2 - 330 + i * 225, y: 372, w: 210, h: 66 }));
+  const L = [['orders', 'KeyC', 'C: Chơi tiếp'], ['free', 'KeyV', 'V: Chơi tiếp xây tự do']].filter(([m]) => s.saves[m]), w = 400;
+  return L.map(([m, k, l], i) => ({ k, l, sub: (m === 'orders' && !s.saves[m].done ? ORDERS[s.saves[m].order].name + ' · ' : '') + saveLine(s.saves[m]), x: W / 2 - (L.length * (w + 20) - 20) / 2 + i * (w + 20), y: 478, w, h: 66 }));
+}
+addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+
 // ---- Game state ---------------------------------------------------------------------------
 const mouse = { x: 0, y: 0, down: false, moved: false, rotate: 0, clicked: false, lastDown: -9 };
 let scene, state;
@@ -1714,7 +1813,7 @@ function startOrder(i) {
 }
 function reset(mode = 'orders') {
   seed = Number(params.get('seed')) || CONFIG.seed;
-  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false };
+  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false, live: false, ask: null, saves: { orders: readSave('orders'), free: readSave('free') }, best: readBest() }; // live: a game is being played, so it is saved
   startOrder(0); scene = 'title';
 }
 function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
@@ -1847,6 +1946,8 @@ function walkUpdate(dt) {
 function submit(timeUp) {
   const s = state, g = grade(s.b, s.b2, s.order, s.budget);
   s.review = { ...g, board: { b0: snap(s.b), b1: snap(s.b2) }, timeUp, budget: s.budget, spent: spentAll(s), order: s.order };
+  if (g.stars >= 1) { s.stars[s.order] = g.stars; s.score = s.stars.reduce((a, b) => a + (b || 0), 0); }
+  s.review.record = keepBest(s.order, g.stars);
   s.rt = 0; s.shown = 0; s.stroke = null; scene = 'review'; sfx.done();
   events.push({ type: 'submit', order: s.order, stars: g.stars });
 }
@@ -1929,6 +2030,9 @@ const col = (x, i) => `left:${x}px;top:calc(22% + ${i * 59}px)`;
   tcAdd({ c: 'title', l, k, cls: 'wide', pos: `left:calc(50% - 340px + ${i * 138}px);width:130px;bottom:10px` }));
 tcAdd({ c: 'title', l: 'Toàn màn hình', cls: 'wide', pos: 'right:10px;top:10px;height:48px;font-size:14px', fn: () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* no lock */ } }).catch(() => {}); } catch (e) { /* no fullscreen here */ } },
   show: () => !!document.documentElement.requestFullscreen });
+[['orders', 'KeyC'], ['free', 'KeyV']].forEach(([m, k], i) => tcAdd({ c: 'title', k, cls: 'wide act', l: () => (i ? 'Tiếp tục xây tự do' : 'Chơi tiếp · ' + saveLine(state.saves[m])), pos: `width:${i ? 302 : 370}px;bottom:144px`,
+  left: () => !state.saves.orders || !state.saves.free ? `calc(50% - ${i ? 151 : 185}px)` : `calc(50% - 340px + ${i * 380}px)`, show: () => !!state.saves[m] }));
+[['Chơi tiếp bản cũ', 'KeyC'], ['Chơi mới', 'KeyN'], ['Quay lại', 'Escape']].forEach(([l, k], i) => tcAdd({ c: 'ask', l, k, cls: 'wide', pos: `left:calc(50% - 186px + ${i * 126}px);width:120px;height:58px;font-size:15px;top:190px` }));
 // building: view and undo on the left, the house on the second column
 [['Nhìn trái', 'KeyQ'], ['Nhìn phải', 'KeyE'], ['Xoay đồ', 'KeyR'], ['Hoàn tác', 'KeyZ']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(8, i) + ';width:80px' }));
 [['Bản vẽ', 'KeyB'], ['Xem nhà', 'KeyV'], ['Tham quan', 'KeyT'], ['Nộp nhà', 'Enter']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(94, i) + ';width:80px', show: () => k !== 'Enter' || state.mode === 'orders' }));
@@ -1992,13 +2096,14 @@ tcPick.addEventListener('pointerdown', e => {
   pkSig = '';
 });
 ['pointerup', 'pointercancel', 'click'].forEach(ev => tcPick.addEventListener(ev, e => e.stopPropagation()));
-function tcCtx() { return scene === 'play' ? (state.tour ? 'tour' : 'build') : scene; }
+function tcCtx() { return scene === 'play' ? (state.tour ? 'tour' : 'build') : scene === 'title' && state.ask ? 'ask' : scene; }
 function touchSync() { // which buttons are on screen for what the game is showing now
   const c = tcCtx();
   for (const b of tcBtns) {
     const on = b.c === c && (!b.show || b.show());
     if (on !== b.on) { b.el.style.display = on ? '' : 'none'; b.on = on; }
     if (on && typeof b.l === 'function') { const t = b.l(); if (t !== b.t) { b.t = t; b.el.textContent = t; } }
+    if (on && b.left) b.el.style.left = b.left();
     if (b.toggle) b.el.classList.toggle('act', down.has(b.k));
   }
   craftPickSync(c === 'tour');
@@ -2159,9 +2264,17 @@ const scenes = {
   title: {
     update(dt) {
       state.t += dt;
-      if (pressed('KeyF')) { reset('free'); scene = 'play'; }
-      else if (pressed('Enter') || pressed('Space')) { reset(); scene = 'play'; }
-      else for (const [k, i] of [['Digit2', 1], ['Digit3', 2], ['Digit4', 3]]) if (pressed(k)) { reset(); startOrder(i); scene = 'play'; }
+      const s = state;
+      if (mouse.clicked) { const b = titleBoxes().find(b => mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h); if (b) hit.add(b.k); }
+      if (s.ask) {
+        if (pressed('KeyC')) resume(s.ask.mode); else if (pressed('KeyN')) newGame(s.ask.mode, s.ask.order); else if (pressed('Escape')) s.ask = null;
+        return;
+      }
+      if (pressed('KeyC') && s.saves.orders) resume('orders');
+      else if (pressed('KeyV') && s.saves.free) resume('free');
+      else if (pressed('KeyF')) askNew('free', 0);
+      else if (pressed('Enter') || pressed('Space')) askNew('orders', 0);
+      else for (const [k, i] of [['Digit2', 1], ['Digit3', 2], ['Digit4', 3]]) if (pressed(k)) { askNew('orders', i); break; }
     },
     draw() {
       drawBackground(); V = { ox: W / 2, oy: 190, z: 0.95 * 10 / N, cam: 0 };
@@ -2175,6 +2288,22 @@ const scenes = {
         CONTROLS.forEach((c, i) => text(c, W / 2, 580 + i * 24, 17, COL.ink));
         text('Enter: nhận đơn 1  ·  2, 3, 4: nhận thẳng đơn đó  ·  F: xây tự do', W / 2, 700, 19, COL.ink, 'center', '700');
       }
+      const s = state;
+      if (s.best.some(n => n)) { // the best stars this browser has seen for each order
+        const f = TOUCH ? 22 : 17, cw = TOUCH ? 160 : 130, x0 = W / 2 - cw * 2 + 40; panel(x0 - 100, 160, cw * 4 + 110, TOUCH ? 48 : 38);
+        const y = 160 + (TOUCH ? 24 : 19); text('Kỷ lục', x0 - 84, y, f, COL.ink, 'left', '700');
+        s.best.forEach((n, o) => { text(`Đơn ${o + 1}`, x0 + o * cw, y, f, COL.soft, 'left', '600'); for (let i = 0; i < 3; i++) star(x0 + o * cw + (TOUCH ? 78 : 62) + i * (TOUCH ? 24 : 20), y, TOUCH ? 10 : 8, i < n); });
+      }
+      if (s.ask) {
+        ctx.fillStyle = 'rgba(40,30,40,0.5)'; ctx.fillRect(0, 0, W, H); panel(W / 2 - 380, 240, 760, 230);
+        text('Bạn đang có bản lưu', W / 2, 280, 32, COL.ink, 'center', '800');
+        text(saveLine(s.saves[s.ask.mode]) + '. Chơi mới sẽ xoá bản này' + (s.ask.mode === 'orders' ? ' (kỷ lục vẫn giữ).' : '.'), W / 2, 324, TOUCH ? 23 : 19, COL.soft);
+      }
+      if (!TOUCH) titleBoxes().forEach(b => {
+        ctx.save(); ctx.shadowColor = 'rgba(70,45,60,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3; rr(b.x, b.y, b.w, b.h, 14); ctx.fillStyle = '#fff4d6'; ctx.fill(); ctx.restore();
+        ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; rr(b.x, b.y, b.w, b.h, 14); ctx.stroke();
+        text(b.l, b.x + b.w / 2, b.y + 24, 20, COL.ink, 'center', '700'); text(b.sub, b.x + b.w / 2, b.y + 48, 14, COL.soft, 'center', '600');
+      });
     },
   },
   play: {
@@ -2289,12 +2418,13 @@ const scenes = {
   pause: {
     update() {
       if (pressed('KeyP') || pressed('Escape')) scene = 'play';
-      if (pressed('KeyT')) { reset(); }
+      if (pressed('KeyT')) goTitle();
     },
     draw() {
       scenes.play.draw(); ctx.fillStyle = 'rgba(40,30,40,0.5)'; ctx.fillRect(0, 0, W, H);
       text('Tạm dừng', W / 2, H / 2 - 30, 54, '#fff', 'center', '800');
       if (!TOUCH) text('P: tiếp tục  ·  T: về màn hình chính  ·  M: tắt tiếng', W / 2, H / 2 + 30, 22, '#fff');
+      text(saveOk ? 'Nhà của bạn đã được lưu trên máy này' : 'Trình duyệt đang chặn lưu game: tải lại trang sẽ mất nhà', W / 2, H / 2 + (TOUCH ? 16 : 66), TOUCH ? 22 : 18, '#fff4d6');
     },
   },
   review: {
@@ -2304,7 +2434,6 @@ const scenes = {
       if (shown > s.shown) { sfx.star(shown - 1); s.shown = shown; }
       if (s.rt > 1.2 && (pressed('Enter') || pressed('Space'))) {
         if (g.stars >= 1) {
-          s.stars[s.order] = g.stars; s.score = s.stars.reduce((a, b) => a + (b || 0), 0);
           if (s.order < ORDERS.length - 1) startOrder(s.order + 1); else scene = 'results';
         } else { s.tries++; startOrder(s.order); }
       }
@@ -2332,12 +2461,12 @@ const scenes = {
       const budgetLine = g.left >= 0 ? `Còn dư ${money(g.left)} trong ngân sách` : 'Vượt ngân sách';
       const say = g.stars === 3 ? 'Tuyệt vời! Đúng ý em luôn, lại còn tiết kiệm.' : g.stars === 2 ? 'Nhà đẹp, đủ yêu cầu. Lần sau tiết kiệm hơn nhé.' :
         g.stars === 1 ? 'Tạm được, nhưng còn thiếu vài thứ em cần.' : 'Chưa được rồi, làm lại giúp em nhé.';
-      if (s.rt > 1.6) { text(say, W / 2, 578, 21, COL.ink, 'center', '700'); text(budgetLine, W / 2, 606, 17, COL.soft); }
+      if (s.rt > 1.6) { text(say, W / 2, 578, 21, COL.ink, 'center', '700'); text(budgetLine + (g.record ? ' · Kỷ lục mới của bạn!' : ''), W / 2, 606, 17, g.record ? COL.green : COL.soft); }
       if (s.rt > 1.2 && !TOUCH) text(g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Enter: nhận đơn tiếp theo' : 'Enter: xem kết quả') : 'Enter: làm lại đơn này', W / 2, 660, 22, COL.ink, 'center', '700');
     },
   },
   results: {
-    update() { if (pressed('Enter')) { reset(); scene = 'play'; } if (pressed('KeyT')) reset(); },
+    update() { if (pressed('Enter')) newGame('orders', 0); else if (pressed('KeyT')) goTitle(); },
     draw() {
       const s = state; drawBackground();
       text('Kết quả phiên làm việc', W / 2, 90, 44, COL.ink, 'center', '800');
@@ -2357,7 +2486,9 @@ const scenes = {
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
 function step() {
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
-  scenes[scene].update(STEP); hit.clear();
+  const was = scene; scenes[scene].update(STEP); hit.clear();
+  if (scene !== 'play') mouse.clicked = false; // a click on a menu never builds once play starts
+  autoSave(was);
 }
 let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last two steps
 function tick() {
