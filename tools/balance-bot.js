@@ -34,6 +34,7 @@ const N = +/const N = (\d+)/.exec(html)[1];
 const code = [
   `const N = ${N}, LOT_OFF = (N - 10) / 2;`,
   'const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value });',
+  'const PRICE = {};',                                      // the four fixed orders use the plain prices
   html.split('\n').find(l => l.startsWith('const unit = ')),
   cut('const BIG = {', 'function dimsView'),               // BIG and footStep: which pieces cover two tiles
   cut('function newBoard(', 'function makeDemo'),          // boards, spent, analyze, ORDERS, drawings, grade

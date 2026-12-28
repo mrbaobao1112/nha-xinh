@@ -48,6 +48,10 @@ window.CONFIG = {
   wish_time:  { value: 50,  min: 10, max: 180, step: 5 },   // seconds to do it
   wish_bonus: { value: 200, min: 0,  max: 1000, step: 10 }, // coins on top of the price of the piece
 
+  // Passing clients (the endless mode)
+  guest_slack: { value: 1.35, min: 1.1, max: 2, step: 0.05 }, // budget over the cost of a plain house that would do; shrinks 0.02 per client, down to 1.15
+  guest_time:  { value: 1,    min: 0.4, max: 3, step: 0.05 }, // stretches or shortens their clock
+
   // What counts as a room, and how the client grades
   room_min_tiles:    { value: 6,    min: 2,   max: 20, step: 1 },     // enclosed tiles a room needs at least
   room_floor_cover:  { value: 0.7,  min: 0.3, max: 1,  step: 0.05 },  // share of the room's tiles that need a floor

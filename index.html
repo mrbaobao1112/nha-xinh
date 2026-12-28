@@ -236,7 +236,8 @@ const PAL_ITEMS = ['floor', 'wall', 'door', 'window', 'bigwindow', 'bed', 'sofa'
 const EXTRAS = ['tv', 'wardrobe', 'bookshelf', 'rug', 'chair', 'fridge', 'stove', 'sink', 'counter', 'tub', 'toilet', 'basin']; // five to a row in the list
 const KEYOF = { floor: '1', wall: '2', door: '3', window: '4', bigwindow: '5', bed: '6', sofa: '7', table: '8', plant: '9', lamp: '0', stairs: 'N', paint: 'G', erase: 'X' };
 const PAINT = new Set(['floor', 'wall', 'erase']); // tools that paint a line while dragged
-const unit = t => tune['cost_' + t];
+const PRICE = {}; // what today's prices are multiplied by, per piece: a passing client can come with dear wood or a furniture sale
+const unit = t => Math.round(tune['cost_' + t] * (PRICE[t] || 1));
 
 function strip(fv, f0, f1, m = 0.1) { // a strip along the edge the piece faces, f0..f1 deep
   switch (fv) {
@@ -494,6 +495,39 @@ const ORDERS = [
   { name: 'Nhà 2 tầng nhà anh Hải', levels: 2, say: 'Gia đình em cần nhà 2 tầng: dưới có góc bếp, sofa, bàn, cầu thang; trên có phòng ngủ. Có bản vẽ (Tab đổi tầng).',
     need: { rooms: 1, rooms2: 1, door: 1, bigwin: 2, bed: 1, sofa: 1, table: 1, lamp: 1, stairs: 1, kitchen: 1 } },
 ];
+// ---- Passing clients: an endless run of orders drawn by chance, with no drawing to follow and one condition each.
+const GUEST = { job: null }; // the client of the moment
+const GUEST_I = ORDERS.length; // passing clients stand after the fixed orders
+const jobAt = i => ORDERS[i] || GUEST.job;
+const budgetAt = i => i < GUEST_I ? tune['budget' + (i + 1)] : GUEST.job.budget, timeAt = i => i < GUEST_I ? tune['time' + (i + 1)] : GUEST.job.time;
+const GUEST_NAMES = ['Chú Tư', 'Cô Hạnh', 'Bác Tám', 'Chị Mai', 'Anh Dũng', 'Cô Thảo', 'Bác Sáu', 'Chị Ngọc', 'Anh Phúc', 'Chú Bình', 'Cô Yến', 'Bác Hòa'];
+const FURNITURE = ['bed', 'sofa', 'table', 'plant', 'lamp', 'tv', 'wardrobe', 'bookshelf', 'fridge', 'rug', 'chair', 'stove', 'sink', 'counter', 'tub', 'toilet', 'basin'];
+const TWISTS = [
+  { k: 'wood', name: 'Gỗ khan hiếm', say: 'Dạo này gỗ đắt quá, tường và sàn tăng giá gấp rưỡi. Khéo chia phòng giúp nhà mình nhé!', price: Object.fromEntries(['wall', 'floor'].map(t => [t, 1.5])) },
+  { k: 'sale', name: 'Chợ đồ cũ', say: 'Chợ đồ cũ đang giảm 40% đồ nội thất, nên nhà mình muốn sắm nhiều món một chút!', price: Object.fromEntries(FURNITURE.map(t => [t, 0.6])), more: 2 },
+  { k: 'rush', name: 'Khách đang vội', say: 'Tuần sau nhà mình phải dọn vào rồi, làm nhanh giúp với. Thời gian chỉ còn hai phần ba!', time: 0.67 },
+  { k: 'small', name: 'Nhà nhỏ xinh', say: 'Nhà mình thích nhỏ gọn cho dễ dọn. Đừng lát quá số ô sàn trong danh sách nhé!' },
+  { k: 'color', name: 'Mê màu sắc', say: 'Nhà mình không thích tường trắng. Sơn giúp nhiều mặt tường cho vui mắt nhé (bấm G)!', paint: 6 },
+];
+function guestJob(seed0, n) { // client n of a run; the same seed always brings the same clients
+  let q = (seed0 + n * 7919) | 0;
+  const rnd = () => { q = (q + 0x6D2B79F5) | 0; let t = Math.imul(q ^ (q >>> 15), q | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const at = k => Math.floor(rnd() * k), turn = (seed0 >>> 3) + n, tw = TWISTS[turn % TWISTS.length]; // every five clients meet each condition once
+  let rooms = 1 + at(Math.min(3, 2 + (n >> 1))); const need = { rooms, door: 1, bigwin: 1 + at(2), bed: 1 };
+  const pool = ['sofa', 'table', 'plant', 'lamp', 'tv', 'wardrobe', 'bookshelf', 'fridge', 'chair', 'kitchen', 'bath'];
+  for (let k = Math.min(6, 2 + (n >> 1)) + (tw.more || 0); k > 0; k--) { const t = pool.splice(at(pool.length), 1)[0]; need[t] = t === 'plant' || t === 'chair' ? 1 + at(3) : 1; }
+  if (tw.paint) need.paint = tw.paint;
+  // a plain house that would do: rooms three tiles deep in a row. It sets the budget, the floor limit and the clock, so every order can be met.
+  const p = t => Math.round(tune['cost_' + t] * ((tw.price || {})[t] || 1)), list = [];
+  for (const t in need) { if (t === 'kitchen') list.push('stove', 'sink'); else if (t === 'bath') list.push('tub', 'toilet'); else if (FURNITURE.includes(t)) for (let k = 0; k < need[t]; k++) list.push(t); }
+  const tiles = list.reduce((a, t) => a + (BIG[t] ? 2 : 1), 0), wide = r => Math.max(2, Math.ceil((tiles + 3 * r) / r / 3));
+  while (rooms > 1 && rooms * (wide(rooms) + 1) + 1 > N) need.rooms = --rooms; // that row of rooms would not fit on the lot
+  const w = wide(rooms), floors = rooms * w * 3, walls = 2 * (rooms * (w + 1) + 1) + 3 * (rooms + 1);
+  const cost = walls * p('wall') + floors * p('floor') + rooms * (p('door') - p('wall')) + need.bigwin * (p('bigwindow') - p('wall')) + list.reduce((a, t) => a + p(t), 0) + (need.paint || 0) * p('paint');
+  if (tw.k === 'small') need.small = floors + 2;
+  return { name: GUEST_NAMES[at(GUEST_NAMES.length)], twist: tw.name, say: tw.say, need, price: tw.price || {}, cost, w,
+    budget: Math.ceil(cost * Math.max(1.15, tune.guest_slack - 0.02 * n) / 100) * 100, time: Math.round((80 + 25 * rooms + 12 * list.length) * tune.guest_time * (tw.time || 1) / 10) * 10 };
+}
 // A drawing is rows of ten characters, one per lot tile: # wall, D door, w window, W big window, . floor,
 // B bed (its foot on the + below), S sofa and T table (their end on the + beside), p plant, l lamp.
 const PLAN_ROWS = [ // per order: one drawing for each floor
@@ -529,13 +563,15 @@ function planMatch(boards, plans) { // how much of the drawings the house alread
   });
   return Math.round(100 * ok / total);
 }
-const reqText = l => l.pct ? l.have + '%' : Math.min(l.have, 9) + '/' + l.need;
+const reqText = l => l.max ? l.have + '/' + l.need : l.pct ? l.have + '%' : Math.min(l.have, 9) + '/' + l.need;
 const REQ_DEF = [['rooms', 'Phòng kín có sàn'], ['rooms2', 'Phòng kín trên tầng 2'], ['door', 'Cửa ra vào'], ['bigwin', 'Cửa sổ lớn'], ['bed', 'Giường'],
-  ['sofa', 'Sofa'], ['table', 'Bàn'], ['plant', 'Cây xanh'], ['lamp', 'Đèn'], ['stairs', 'Cầu thang lên tầng 2'], ['kitchen', 'Góc bếp (bếp + bồn rửa)'], ['paint', 'Mặt tường đã sơn']];
+  ['sofa', 'Sofa'], ['table', 'Bàn'], ['plant', 'Cây xanh'], ['lamp', 'Đèn'], ['stairs', 'Cầu thang lên tầng 2'], ['kitchen', 'Góc bếp (bếp + bồn rửa)'], ['paint', 'Mặt tường đã sơn'],
+  ['tv', 'Tivi'], ['wardrobe', 'Tủ áo'], ['bookshelf', 'Kệ sách'], ['fridge', 'Tủ lạnh'], ['chair', 'Ghế'], ['bath', 'Bồn tắm + bồn cầu']];
 function houseStats(B0, B1) { // what the whole house has, both floors together
   const a0 = analyze(B0), a1 = analyze(B1), st = { rooms: a0.rooms, door: a0.door, rooms2: a1.rooms, stairs: 0 };
   st.kitchen = Math.min(a0.stove + a1.stove, a0.sink + a1.sink); // a cooker and a sink make a kitchen
-  for (const k of ['bigwin', 'bed', 'sofa', 'table', 'plant', 'lamp', 'paint']) st[k] = a0[k] + a1[k];
+  st.bath = Math.min(a0.tub + a1.tub, a0.toilet + a1.toilet);
+  for (const k of ['bigwin', 'bed', 'sofa', 'table', 'plant', 'lamp', 'paint', 'tv', 'wardrobe', 'bookshelf', 'fridge', 'chair']) st[k] = a0[k] + a1[k];
   for (let i = 0; i < N * N; i++) {
     const ob = B0.obj[i]; if (!ob || ob.t !== 'stairs' || ob.tail === undefined) continue;
     const L = stairsInfo(B0, i).landing; if (L >= 0 && B1.ground[L]) st.stairs++; // the stairs count when there is floor to step onto
@@ -543,8 +579,9 @@ function houseStats(B0, B1) { // what the whole house has, both floors together
   return st;
 }
 function checklist(B0, B1, oi) {
-  const st = houseStats(B0, B1), need = ORDERS[oi].need;
+  const st = houseStats(B0, B1), need = jobAt(oi).need;
   const L = REQ_DEF.filter(([k]) => need[k]).map(([k, label]) => ({ k, label, have: st[k], need: need[k], ok: st[k] >= need[k] }));
+  if (need.small) { const f = B0.ground.reduce((a, b) => a + b, 0) + B1.ground.reduce((a, b) => a + b, 0); L.push({ k: 'small', label: 'Số ô sàn tối đa', have: f, need: need.small, ok: st.rooms > 0 && f <= need.small, max: true }); }
   if (PLANS[oi]) { const pct = planMatch([B0, B1], PLANS[oi]); L.push({ k: 'plan', label: 'Khớp bản vẽ', have: pct, need: tune.plan_match, ok: pct >= tune.plan_match, pct: true }); }
   return L;
 }
@@ -578,14 +615,15 @@ const WISHES = [['tv', 'wardrobe', 'bookshelf'], ['wardrobe', 'bookshelf', 'frid
 const wishPay = t => unit(t) + tune.wish_bonus;
 const wishHave = (s, t) => analyze(s.b)[t] + analyze(s.b2)[t] > 0; // standing in a real room, on either floor
 const wishPaid = s => !!s.wish && s.wish.st === 'done' && wishHave(s, s.wish.t);
-const baseBudget = s => tune['budget' + (s.order + 1)];
+const wishPool = (i, job) => WISHES[i] || Object.keys(WISH_SAY).filter(t => !job.need[t]);
+const baseBudget = s => budgetAt(s.order);
 function wishBudget(s) { s.budget = baseBudget(s) + (wishPaid(s) ? wishPay(s.wish.t) : 0); }
 function wishUpdate(dt) { // runs with the order's clock while you build from above
-  const s = state, w = s.wish, total = tune['time' + (s.order + 1)];
+  const s = state, w = s.wish, total = timeAt(s.order);
   if (!w) {
     const plan = s.ck && s.ck.find(l => l.k === 'plan');
     if (s.timeLeft <= tune.wish_time || !((plan && plan.have >= tune.wish_at) || s.timeLeft < total * 0.6)) return;
-    const pool = WISHES[s.order].filter(t => !wishHave(s, t) && afford(unit(t)));
+    const pool = wishPool(s.order, GUEST.job).filter(t => !wishHave(s, t) && afford(unit(t)));
     if (!pool.length) return;
     s.wish = { t: pool[Math.floor(rng() * pool.length)], left: tune.wish_time, st: 'open' };
     sfx.ring(); toast('Khách gọi điện: nhờ thêm ' + PIECE[s.wish.t].name.toLowerCase()); s.msgT = 3; events.push({ type: 'wish', t: s.wish.t });
@@ -595,8 +633,8 @@ function wishUpdate(dt) { // runs with the order's clock while you build from ab
   }
   wishBudget(s);
 }
-function readWish(d, order) { // from a save; null for anything the game could not have written, and for saves from before the calls
-  if (!d || !WISHES[order].includes(d.t) || !['open', 'done', 'late'].includes(d.st) || !Number.isFinite(d.left)) return null;
+function readWish(d, pool) { // from a save; null for anything the game could not have written, and for saves from before the calls
+  if (!d || !pool.includes(d.t) || !['open', 'done', 'late'].includes(d.st) || !Number.isFinite(d.left)) return null;
   return { t: d.t, st: d.st, left: clamp(d.left, 0, tune.wish_time) };
 }
 
@@ -1249,7 +1287,7 @@ function startCraft() { // H in the build view: walk out onto the lot and build 
   }
   FP.hammer.visible = true;
   t.crafts = [c0, c1]; t.craft = c0; const allN = craftLeft(t); c0.total = allN; c1.total = allN; // both floors share one tally
-  toast('Xây tay: lấy ván ở đống gỗ (F), đặt xuống đất (F), gõ búa (E hoặc nhấp). C: đổi loại. X: gỡ' + (s.mode === 'orders' ? '. Phần chưa thi công sẽ KHÔNG tính khi nộp (Enter: nộp nhà)' : '')); s.msgT = 6;
+  toast('Xây tay: lấy ván ở đống gỗ (F), đặt xuống đất (F), gõ búa (E hoặc nhấp). C: đổi loại. X: gỡ' + (s.mode !== 'free' ? '. Phần chưa thi công sẽ KHÔNG tính khi nộp (Enter: nộp nhà)' : '')); s.msgT = 6;
 }
 function craftMakeLevel(lv, pile, crate) { // one floor's share of the hands-on work: what is drawn and not yet built, its marks, boards and ghost
   const s = state, S = lv ? s.b2 : s.b, yo = lv * FLOOR_H, pending = new Set();
@@ -1373,7 +1411,7 @@ function craftUpdate(dt, t) { // the hammer swing, what you are looking at, and 
   c.nearPile = Math.hypot(t.x - c.pile.x, t.z - c.pile.z) < 2.2;
 }
 function craftDiscard(t) { // in an order, only what you built by hand counts: the drawn pieces you never got to are taken off the plan
-  const s = state; if (s.mode !== 'orders') return; let n = 0, any = false;
+  const s = state; if (s.mode === 'free') return; let n = 0, any = false;
   t.crafts.forEach(c => {
     const S = c.board, ch = [], set = (layer, i, next) => { ch.push({ layer, i, prev: S[layer][i], next, lv: c.lv }); S[layer][i] = next; };
     const held = i => !c.lv && (s.b2.ground[i] || s.b2.struct[i]); // the second floor still leans on this tile
@@ -1739,7 +1777,7 @@ function drawTour(s) {
     else if (cr.aimWall >= 0 && cr.aimPlaced < 0) lines.push({ msg: (TOUCH ? 'Gỡ tường' : 'X') + ': gỡ đoạn tường này' });
     else if (cr.aimFloor >= 0 && cr.aimPlaced < 0) lines.push({ msg: (TOUCH ? 'Gỡ' : 'X') + ': bóc miếng sàn này' });
     if (cr.aimPlaced >= 0) { const pp = cr.placed[cr.aimPlaced]; lines.push({ msg: (TOUCH ? 'Dùng' : 'E hoặc nhấp') + `: gõ búa (${pp.hits}/${craftHitsFor(pp.kind)})` }); }
-    if (s.mode === 'orders') lines.push({ msg: `Enter: nộp nhà (còn ${craftLeft(t)} món chưa làm)` });
+    if (s.mode !== 'free') lines.push({ msg: `Enter: nộp nhà (còn ${craftLeft(t)} món chưa làm)` });
     lines.push({ msg: 'C: đang đặt ' + CRAFT_NAME[cr.mode] + ' (đổi)' });
   }
   if (!rest && t.held && t.held.craft) lines.push({ msg: cr && cr.nearCrate ? 'F: đổi sang món khác trong kho' : 'F: đặt ' + PIECE[t.held.t].name.toLowerCase() + (cr && cr.ghost.visible ? ' vào chỗ đang nhìn' : ' (nhìn xuống ô trống)') + ' · R: xoay' });
@@ -1752,7 +1790,7 @@ function drawTour(s) {
     if (l.sw) { ctx.fillStyle = l.sw; rr(W / 2 - w / 2 + 12, y + 9, 18, 18, 4); ctx.fill(); ctx.strokeStyle = 'rgba(60,45,35,0.4)'; ctx.lineWidth = 1.5; ctx.stroke(); }
   });
   if (s.msgT > 0) toastBox(s.msg, 560);
-  if (cr) { const left = s.budget - spentAll(s), tt = (cr.total ? `Bản vẽ ${cr.total - craftLeft(t)}/${cr.total} · ` : '') + (cr.planks ? CRAFT_ITEM[cr.carry] + ' ' + cr.planks : 'tay không') + (s.mode === 'orders' ? ` · còn ${left} · ${clockText(s.timeLeft)}` : ''); const pw = TOUCH ? 430 : 460, px0 = TOUCH ? W / 2 - 250 : W / 2 - 230; panel(px0, 14, pw, 40, 14); text(tt, px0 + pw / 2, 34, 18, left < 0 ? COL.red : COL.ink, 'center', '700'); }
+  if (cr) { const left = s.budget - spentAll(s), tt = (cr.total ? `Bản vẽ ${cr.total - craftLeft(t)}/${cr.total} · ` : '') + (cr.planks ? CRAFT_ITEM[cr.carry] + ' ' + cr.planks : 'tay không') + (s.mode !== 'free' ? ` · còn ${left} · ${clockText(s.timeLeft)}` : ''); const pw = TOUCH ? 430 : 460, px0 = TOUCH ? W / 2 - 250 : W / 2 - 230; panel(px0, 14, pw, 40, 14); text(tt, px0 + pw / 2, 34, 18, left < 0 ? COL.red : COL.ink, 'center', '700'); }
   if (!(TOUCH && pkSig)) { // the picker covers this strip
   panel(W / 2 - (TOUCH ? 230 : 440), 640, TOUCH ? 460 : 880, 66, 18);
   text(cr ? 'Đang xây nhà bằng tay (bản thử)' : 'Bạn đang tham quan nhà', W / 2, 662, 21, COL.ink, 'center', '700');
@@ -1761,7 +1799,7 @@ function drawTour(s) {
 }
 
 // ---- Saving: the game keeps itself in this browser, one slot per mode, plus the best stars of each order ------
-const SAVE_V = 1, SAVE_KEY = { orders: 'nhaxinh.save.orders', free: 'nhaxinh.save.free' }, BEST_KEY = 'nhaxinh.best';
+const SAVE_V = 1, SAVE_KEY = { orders: 'nhaxinh.save.orders', free: 'nhaxinh.save.free', guest: 'nhaxinh.save.guest' }, BEST_KEY = 'nhaxinh.best';
 const SAVE_ON = params.get('manual') !== '1'; // a check that drives the game never touches the player's saves
 let saveOk = SAVE_ON, saveAge = 0, saveSig = ''; // saveOk: the last write went through; saveAge: seconds of play since it
 function store(key, val) { // reads (one argument) or writes; a browser that blocks storage only costs the save, never the game
@@ -1797,9 +1835,11 @@ function unpackBoard(d, lv) { // throws on anything the game could not have writ
 function saveNow() {
   const s = state; if (!SAVE_ON || !s || !s.live) return;
   const rec = { v: SAVE_V, mode: s.mode, order: s.order, stars: cleanStars(s.stars), tries: s.tries };
+  if (s.run) rec.run = s.run; // a run of passing clients: its seed brings the same client back
   if (scene === 'results') rec.done = true;
   else if (scene === 'review') { // the client has graded: what is left is the next order, or this one again from an empty lot
-    if (s.review.stars >= 1) { if (s.order < ORDERS.length - 1) rec.order++; else rec.done = true; }
+    if (s.run) rec.done = s.review.stars < 1; // the count already went up: next is the next client, or the end of the run
+    else if (s.review.stars >= 1) { if (s.order < ORDERS.length - 1) rec.order++; else rec.done = true; }
   } else {
     const B0 = snap(s.b), B1 = snap(s.b2), t = s.tour, d = t && t.drop;
     if (d && !d.craft) { const B = d.lv ? B1 : B0; if (!B.obj[d.i] && !B.struct[d.i]) B.obj[d.i] = { t: d.t, r: d.r, on: d.on }; } // in the air: it lands
@@ -1819,41 +1859,46 @@ function autoSave(was) { // after every step: at once when the scene changes, wi
   if (scene !== was) { saveNow(); return; }
   if (scene !== 'play') return;
   saveAge += STEP;
-  if (saveAge >= 1 && (saveMark() !== saveSig || (state.mode === 'orders' && saveAge >= 5))) saveNow();
+  if (saveAge >= 1 && (saveMark() !== saveSig || (state.mode !== 'free' && saveAge >= 5))) saveNow();
 }
 function readSave(mode) { // the saved game, checked and ready to play; null when there is none, or it is damaged or from another version
   const d = store(SAVE_KEY[mode]);
   try {
-    if (!d || d.v !== SAVE_V || d.mode !== mode || !isInt(d.order, 0, ORDERS.length - 1)) return null;
-    const R = { mode, order: d.order, stars: cleanStars(d.stars), tries: isInt(d.tries, 0, 1e6) ? d.tries : 0, done: d.done === true, night: d.night === true };
+    if (!d || d.v !== SAVE_V || d.mode !== mode || !(mode === 'guest' ? d.order === GUEST_I : isInt(d.order, 0, ORDERS.length - 1))) return null;
+    const run = mode === 'guest' ? d.run : null; if (mode === 'guest' && (d.done === true || !run || !isInt(run.seed, 0, 0xffffffff) || !isInt(run.n, 0, 1e5) || !isInt(run.stars, 0, 3e5))) return null;
+    const job = run ? guestJob(run.seed, run.n) : ORDERS[d.order], time = run ? job.time : timeAt(d.order);
+    const R = { mode, order: d.order, stars: cleanStars(d.stars), tries: isInt(d.tries, 0, 1e6) ? d.tries : 0, done: d.done === true, night: d.night === true, time, name: job.name };
+    if (run) R.run = { seed: run.seed, n: run.n, stars: run.stars };
     if (d.b) {
       if (!Number.isFinite(d.timeLeft)) return null;
-      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.timeLeft, 1, tune['time' + (d.order + 1)]), lvl: d.lvl === 1 && (mode === 'free' || ORDERS[d.order].levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0, wish: mode === 'orders' ? readWish(d.wish, d.order) : null });
+      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.timeLeft, 1, time), lvl: d.lvl === 1 && (mode === 'free' || job.levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0, wish: mode !== 'free' ? readWish(d.wish, wishPool(d.order, job)) : null });
     }
-    R.score = R.stars.reduce((a, b) => a + b, 0);
+    R.score = run ? run.stars : R.stars.reduce((a, b) => a + b, 0);
     return R.score || (R.b && (hasUpper(R.b) || hasUpper(R.b2))) ? R : null; // an empty lot with no stars is nothing to come back to
   } catch (e) { return null; }
 }
 const readBest = () => { const d = store(BEST_KEY); return cleanStars(d && d.v === SAVE_V ? d.stars : null); };
-function keepBest(i, n) { const b = readBest(); if (n <= b[i]) return false; b[i] = n; store(BEST_KEY, { v: SAVE_V, stars: b }); return saveOk; }
+function keepBest(i, n) { const b = readBest(); if (n <= b[i]) return false; b[i] = n; store(BEST_KEY, { v: SAVE_V, stars: b, guest: readRun() }); return saveOk; }
+function readRun() { const d = store(BEST_KEY), g = d && d.v === SAVE_V && d.guest; return g && isInt(g.n, 0, 1e5) && isInt(g.stars, 0, 3e5) ? { n: g.n, stars: g.stars } : { n: 0, stars: 0 }; } // the longest run of passing clients
+function keepRun(r) { const b = readRun(); if (r.n < b.n || (r.n === b.n && r.stars <= b.stars)) return false; store(BEST_KEY, { v: SAVE_V, stars: readBest(), guest: { n: r.n, stars: r.stars } }); return SAVE_ON && saveOk; }
 function newGame(mode, i) { reset(mode); startOrder(i); state.live = true; saveNow(); }
 function askNew(mode, i) { // a new game writes over the saved one of the same mode, so ask when there is something to lose
   const R = state.saves[mode]; if (R && !R.done) state.ask = { mode, order: i }; else newGame(mode, i);
 }
 function resume(mode) { // back to the saved game, paused so that the clock waits for the player
   const R = readSave(mode); if (!R) { state.saves[mode] = null; return; }
-  reset(mode); const s = state; s.stars = R.stars; s.score = R.score; s.tries = R.tries; s.night = R.night; s.nightK = R.night ? 1 : 0; startOrder(R.order);
-  if (R.b) { s.b = R.b; s.b2 = R.b2; s.timeLeft = R.timeLeft; s.lvl = R.lvl; s.cam = R.cam; s.wish = R.wish; if (mode === 'orders') wishBudget(s); }
-  if (mode === 'orders') s.ck = checklist(s.b, s.b2, s.order);
+  reset(mode); const s = state; s.stars = R.stars; s.score = R.score; s.tries = R.tries; s.night = R.night; s.nightK = R.night ? 1 : 0; if (R.run) s.run = R.run; startOrder(R.order);
+  if (R.b) { s.b = R.b; s.b2 = R.b2; s.timeLeft = R.timeLeft; s.lvl = R.lvl; s.cam = R.cam; s.wish = R.wish; if (mode !== 'free') wishBudget(s); }
+  if (mode !== 'free') s.ck = checklist(s.b, s.b2, s.order);
   s.live = true; scene = R.done ? 'results' : 'pause'; saveNow();
 }
 function goTitle() { saveNow(); endTour(); reset(); } // the house stays in its slot
-const saveLine = R => R.mode === 'free' ? 'Nhà xây tự do' : R.done ? `Đã xong ${ORDERS.length} đơn · ${R.score} sao` : `Đơn ${R.order + 1} · còn ${clockText(R.b ? R.timeLeft : tune['time' + (R.order + 1)])} · ${R.score} sao`;
+const saveLine = R => R.mode === 'free' ? 'Nhà xây tự do' : R.run ? `Khách thứ ${R.run.n + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao` : R.done ? `Đã xong ${ORDERS.length} đơn · ${R.score} sao` : `Đơn ${R.order + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao`;
 function titleBoxes() { // what a mouse can click on the title: { x, y, w, h, k: the key it presses, l: big line, sub }
   const s = state;
   if (s.ask) return [['KeyC', 'Chơi tiếp bản cũ', 'C'], ['KeyN', 'Chơi mới', 'N'], ['Escape', 'Quay lại', 'Esc']].map(([k, l, sub], i) => ({ k, l, sub, x: W / 2 - 330 + i * 225, y: 372, w: 210, h: 66 }));
-  const L = [['orders', 'KeyC', 'C: Chơi tiếp'], ['free', 'KeyV', 'V: Chơi tiếp xây tự do']].filter(([m]) => s.saves[m]), w = 400;
-  return L.map(([m, k, l], i) => ({ k, l, sub: (m === 'orders' && !s.saves[m].done ? ORDERS[s.saves[m].order].name + ' · ' : '') + saveLine(s.saves[m]), x: W / 2 - (L.length * (w + 20) - 20) / 2 + i * (w + 20), y: 478, w, h: 66 }));
+  const L = [['orders', 'KeyC', 'C: Chơi tiếp'], ['free', 'KeyV', 'V: Chơi tiếp xây tự do'], ['guest', 'KeyJ', 'J: Chơi tiếp khách lạ']].filter(([m]) => s.saves[m]), w = 400;
+  return L.map(([m, k, l], i) => ({ k, l, sub: (m !== 'free' && !s.saves[m].done ? s.saves[m].name + ' · ' : '') + saveLine(s.saves[m]), x: W / 2 - (L.length * (w + 20) - 20) / 2 + i * (w + 20), y: 478, w, h: 66 }));
 }
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
@@ -1862,13 +1907,16 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const mouse = { x: 0, y: 0, down: false, moved: false, rotate: 0, clicked: false, lastDown: -9 };
 let scene, state;
 function startOrder(i) {
-  const s = state; s.order = i; s.b = newBoard(0); s.b2 = newBoard(1); s.lvl = 0; s.multi = s.mode === 'free' || ORDERS[i].levels === 2; s.wish = null; s.budget = baseBudget(s); s.timeLeft = tune['time' + (i + 1)];
+  const s = state; s.order = i; s.b = newBoard(0); s.b2 = newBoard(1); s.lvl = 0; GUEST.job = s.run ? guestJob(s.run.seed, s.run.n) : null;
+  for (const k in PRICE) delete PRICE[k]; if (i === GUEST_I) Object.assign(PRICE, GUEST.job.price);
+  s.multi = s.mode === 'free' || jobAt(i).levels === 2; s.wish = null; s.budget = baseBudget(s); s.timeLeft = timeAt(i);
   s.undo = []; s.stroke = null; s.preview = false; s.lift = 0; s.pt = 0; s.review = null; s.ck = null; s.cursor = { x: (N >> 1) - 1, y: (N >> 1) - 1 }; s.panX = 0; s.panY = 0;
   s.msg = ''; s.msgT = 0; s.walk = null; s.prevDown = false; scene = 'play';
+  if (i === GUEST_I) { toast(`Khách thứ ${s.run.n + 1}: ${GUEST.job.twist}`); s.msgT = 4; }
 }
 function reset(mode = 'orders') {
   seed = Number(params.get('seed')) || (SAVE_ON ? Date.now() >>> 0 : CONFIG.seed); // a player gets a new draw each game, a check the same one
-  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false, live: false, night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free') }, best: readBest() }; // live: a game is being played, so it is saved
+  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false, live: false, run: mode === 'guest' ? { seed: Math.floor(rng() * 0x100000000), n: 0, stars: 0 } : null, bestRun: readRun(), night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free'), guest: readSave('guest') }, best: readBest() }; // live: a game is being played, so it is saved
   startOrder(0); scene = 'title';
 }
 function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
@@ -2001,8 +2049,9 @@ function walkUpdate(dt) {
 function submit(timeUp) {
   const s = state; wishBudget(s); const g = grade(s.b, s.b2, s.order, s.budget);
   s.review = { ...g, board: { b0: snap(s.b), b1: snap(s.b2) }, timeUp, wish: s.wish && { t: s.wish.t, ok: wishPaid(s) }, budget: s.budget, spent: spentAll(s), order: s.order };
-  if (g.stars >= 1) { s.stars[s.order] = g.stars; s.score = s.stars.reduce((a, b) => a + (b || 0), 0); }
-  s.review.record = keepBest(s.order, g.stars);
+  if (s.run) { if (g.stars >= 1) { s.run.n++; s.run.stars += g.stars; s.score = s.run.stars; } }
+  else if (g.stars >= 1) { s.stars[s.order] = g.stars; s.score = s.stars.reduce((a, b) => a + (b || 0), 0); }
+  s.review.record = s.run ? keepRun(s.run) : keepBest(s.order, g.stars);
   s.rt = 0; s.shown = 0; s.stroke = null; scene = 'review'; sfx.done();
   events.push({ type: 'submit', order: s.order, stars: g.stars });
 }
@@ -2081,16 +2130,17 @@ function tcAdd(o) { // o: c contexts, l label (text or function), k key, pos css
 }
 const col = (x, i) => `left:${x}px;top:calc(22% + ${i * 59}px)`;
 // the title
-[['Nhận đơn 1', 'Enter'], ['Đơn 2', 'Digit2'], ['Đơn 3', 'Digit3'], ['Đơn 4', 'Digit4'], ['Xây tự do', 'KeyF']].forEach(([l, k], i) =>
-  tcAdd({ c: 'title', l, k, cls: 'wide', pos: `left:calc(50% - 340px + ${i * 138}px);width:130px;bottom:10px` }));
+[['Nhận đơn 1', 'Enter'], ['Đơn 2', 'Digit2'], ['Đơn 3', 'Digit3'], ['Đơn 4', 'Digit4'], ['Xây tự do', 'KeyF'], ['Khách lạ', 'KeyK']].forEach(([l, k], i) =>
+  tcAdd({ c: 'title', l, k, cls: 'wide', pos: `left:calc(50% - 340px + ${i * 114}px);width:110px;padding:0 4px;bottom:10px` }));
 tcAdd({ c: 'title', l: 'Toàn màn hình', cls: 'wide', pos: 'right:10px;top:10px;height:48px;font-size:14px', fn: () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* no lock */ } }).catch(() => {}); } catch (e) { /* no fullscreen here */ } },
   show: () => !!document.documentElement.requestFullscreen });
-[['orders', 'KeyC'], ['free', 'KeyV']].forEach(([m, k], i) => tcAdd({ c: 'title', k, cls: 'wide act', l: () => (i ? 'Tiếp tục xây tự do' : 'Chơi tiếp · ' + saveLine(state.saves[m])), pos: `width:${i ? 302 : 370}px;bottom:144px`,
-  left: () => !state.saves.orders || !state.saves.free ? `calc(50% - ${i ? 151 : 185}px)` : `calc(50% - 340px + ${i * 380}px)`, show: () => !!state.saves[m] }));
+const tcSaved = () => ['orders', 'free', 'guest'].filter(m => state.saves[m]);
+[['orders', 'KeyC'], ['free', 'KeyV'], ['guest', 'KeyJ']].forEach(([m, k]) => tcAdd({ c: 'title', k, cls: 'wide act', l: () => 'Chơi tiếp · ' + saveLine(state.saves[m]), pos: 'width:222px;padding:0 6px;font-size:15px;bottom:144px',
+  left: () => { const L = tcSaved(); return `calc(50% + ${L.indexOf(m) * 230 - L.length * 115 + 4}px)`; }, show: () => !!state.saves[m] }));
 [['Chơi tiếp bản cũ', 'KeyC'], ['Chơi mới', 'KeyN'], ['Quay lại', 'Escape']].forEach(([l, k], i) => tcAdd({ c: 'ask', l, k, cls: 'wide', pos: `left:calc(50% - 186px + ${i * 126}px);width:120px;height:58px;font-size:15px;top:190px` }));
 // building: view and undo on the left, the house on the second column
 [['Nhìn trái', 'KeyQ'], ['Nhìn phải', 'KeyE'], ['Xoay đồ', 'KeyR'], ['Hoàn tác', 'KeyZ']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(8, i) + ';width:80px' }));
-[['Bản vẽ', 'KeyB'], ['Xem nhà', 'KeyV'], ['Tham quan', 'KeyT'], ['Nộp nhà', 'Enter']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(94, i) + ';width:80px', show: () => k !== 'Enter' || state.mode === 'orders' }));
+[['Bản vẽ', 'KeyB'], ['Xem nhà', 'KeyV'], ['Tham quan', 'KeyT'], ['Nộp nhà', 'Enter']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(94, i) + ';width:80px', show: () => k === 'Enter' ? state.mode !== 'free' : k !== 'KeyB' || !state.run }));
 tcAdd({ c: 'build', l: 'Dừng', k: 'KeyP', pos: 'left:calc(70.5% - 30px);top:10px;width:60px;height:52px' });
 tcAdd({ c: 'build', l: 'Xây tay', k: 'KeyH', pos: col(180, 0) + ';width:80px' });
 // the tour: walking stick, then jump, use, carry, run and the way out
@@ -2100,7 +2150,7 @@ tcAdd({ c: 'tour', l: 'Cầm / đặt', k: 'KeyF', cls: 'big', pos: 'right:16px;
 tcAdd({ c: 'tour', l: 'Chạy', k: 'ShiftLeft', toggle: true, cls: 'big', pos: 'right:104px;bottom:106px' });
 tcAdd({ c: 'tour', l: 'Thoát', k: 'KeyT', pos: 'right:10px;top:10px;width:72px' });
 tcAdd({ c: 'tour', l: 'Xoay đồ', k: 'KeyR', cls: 'big', pos: 'right:16px;bottom:290px', show: () => !!(state.tour && state.tour.craft && state.tour.held) });
-tcAdd({ c: 'tour', l: 'Nộp nhà', k: 'Enter', pos: 'right:90px;top:66px;width:84px', show: () => !!(state.tour && state.tour.craft && state.mode === 'orders') });
+tcAdd({ c: 'tour', l: 'Nộp nhà', k: 'Enter', pos: 'right:90px;top:66px;width:84px', show: () => !!(state.tour && state.tour.craft && state.mode !== 'free') });
 tcAdd({ c: 'tour', l: 'Gỡ tường', k: 'KeyX', cls: 'big', pos: 'right:16px;bottom:194px', show: () => !!(state.tour && state.tour.craft) });
 tcAdd({ c: 'tour', l: () => state.tour && state.tour.craft ? 'Loại ván' : 'Màu sơn', k: 'KeyC', pos: 'right:90px;top:10px;width:84px' });
 tcAdd({ c: 'tour', l: () => state.night ? 'Ban ngày' : 'Ban đêm', k: 'KeyL', pos: 'right:180px;top:66px;width:64px' });
@@ -2109,7 +2159,7 @@ tcAdd({ c: 'tour', l: 'Dừng', k: 'KeyP', pos: 'right:180px;top:10px;width:64px
 tcAdd({ c: 'pause', l: 'Tiếp tục', k: 'KeyP', cls: 'wide', pos: 'left:calc(50% - 262px);top:58%;width:160px' });
 tcAdd({ c: 'pause', l: 'Màn hình chính', k: 'KeyT', cls: 'wide', pos: 'left:calc(50% - 94px);top:58%;width:188px' });
 tcAdd({ c: 'pause', l: 'Bật / tắt tiếng', k: 'KeyM', cls: 'wide', pos: 'left:calc(50% + 104px);top:58%;width:160px' });
-tcAdd({ c: 'review', l: () => { const g = state.review; return g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Nhận đơn tiếp theo' : 'Xem kết quả') : 'Làm lại đơn này'; }, k: 'Enter', cls: 'wide', pos: 'left:calc(50% - 110px);width:220px;bottom:8px', show: () => state.rt > 1.2 });
+tcAdd({ c: 'review', l: () => { const g = state.review; return nextLabel(g); }, k: 'Enter', cls: 'wide', pos: 'left:calc(50% - 110px);width:220px;bottom:8px', show: () => state.rt > 1.2 });
 tcAdd({ c: 'results', l: 'Chơi lại', k: 'Enter', cls: 'wide', pos: 'left:calc(50% - 190px);width:180px;bottom:30px' });
 tcAdd({ c: 'results', l: 'Màn hình chính', k: 'KeyT', cls: 'wide', pos: 'left:calc(50% + 10px);width:180px;bottom:30px' });
 // the walking stick
@@ -2215,6 +2265,7 @@ function touchEnd(e) {
 addEventListener('pointerup', touchEnd, true); addEventListener('pointercancel', touchEnd, true);
 addEventListener('click', e => { if (lastType === 'touch') e.stopPropagation(); }, true); // the tap was handled on release
 
+const nextLabel = g => state.run ? (g.stars >= 1 ? 'Đón khách tiếp theo' : 'Xem kết quả') : g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Nhận đơn tiếp theo' : 'Xem kết quả') : 'Làm lại đơn này';
 // ---- HUD -----------------------------------------------------------------------------------
 function toastBox(msg, y) { // a short notice that is as wide as its words
   ctx.font = `700 17px ${FONT}`; const w = Math.min(W - 40, ctx.measureText(msg).width + 44);
@@ -2232,6 +2283,7 @@ function wishCard(s, y) { // the client's call, under the list of requests
   lines.forEach((l, i) => text(l, x + 84, y + 42 + i * 18, 14, COL.soft, 'left'));
   text('Kịp giờ: +' + money(wishPay(w.t)), x + 84, y + h - 16, 15, COL.green, 'left', '700');
 }
+const priceCol = t => (PRICE[t] || 1) > 1 ? COL.red : (PRICE[t] || 1) < 1 ? COL.green : COL.soft; // dearer or cheaper than usual
 function hud() {
   const s = state, free = s.mode === 'free';
   panel(16, 12, 300, 122);
@@ -2239,8 +2291,8 @@ function hud() {
     text('Xây tự do', 30, 34, 20, COL.ink, 'left', '700');
     wrap(tk('Không giới hạn ngân sách và thời gian. Bấm V hoặc Enter để xem nhà hoàn thành.'), 272, 16).forEach((l, i) => text(l, 30, 62 + i * 21, 16, COL.soft, 'left'));
   } else {
-    const o = ORDERS[s.order];
-    text(`Đơn ${s.order + 1}/${ORDERS.length} · ${o.name}`, 30, 34, 18, COL.ink, 'left', '700');
+    const o = jobAt(s.order);
+    text(s.run ? `Khách ${s.run.n + 1} · ${o.name}` : `Đơn ${s.order + 1}/${ORDERS.length} · ${o.name}`, 30, 34, 18, COL.ink, 'left', '700');
     wrap(tk('"' + o.say + '"'), 272, 15).slice(0, 4).forEach((l, i) => text(l, 30, 60 + i * 20, 15, COL.soft, 'left'));
   }
   if (!free) {
@@ -2292,14 +2344,14 @@ function hud() {
     icon(t, x + b.w / 2, y + (TOUCH ? 40 : 28));
     if (isMore && asked) star(x + b.w - 14, y + 14, 9, true); // what the client asks for is in here
     text(isMore ? 'Đồ khác' : t === 'erase' ? 'Xoá' : PIECE[t].name, x + b.w / 2, y + (TOUCH ? 90 : 62), TOUCH ? 22 : 15, COL.ink, 'center', '600');
-    if (!isMore) { if (!TOUCH) text(KEYOF[t], x + 12, y + 14, 13, COL.soft, 'left', '700'); if (t !== 'erase') text(money(unit(t)), x + b.w - 8, y + (TOUCH ? 18 : 14), TOUCH ? 18 : 13, COL.soft, 'right', '600'); }
+    if (!isMore) { if (!TOUCH) text(KEYOF[t], x + 12, y + 14, 13, COL.soft, 'left', '700'); if (t !== 'erase') text(money(unit(t)), x + b.w - 8, y + (TOUCH ? 18 : 14), TOUCH ? 18 : 13, priceCol(t), 'right', '600'); }
   });
   if (s.moreOpen) {
     const M = moreBox(); panel(M.x, M.y, M.w, M.h, 14);
     EXTRAS.forEach((t, k) => {
       const x = M.x + 8 + (k % M.per) * M.cw, y = M.y + 8 + Math.floor(k / M.per) * M.ch, w = M.cw - 4, h = M.ch - 4; rr(x, y, w, h, 10); ctx.fillStyle = s.tool === t ? '#fff4d6' : 'rgba(240,230,215,0.8)'; ctx.fill();
       if (s.tool === t) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; ctx.stroke(); }
-      icon(t, x + w / 2, y + (TOUCH ? 42 : 32)); text(PIECE[t].name, x + w / 2, y + (TOUCH ? 92 : 70), TOUCH ? 21 : 15, COL.ink, 'center', '600'); text(money(unit(t)), x + w / 2, y + (TOUCH ? 118 : 89), TOUCH ? 19 : 14, COL.soft, 'center', '600');
+      icon(t, x + w / 2, y + (TOUCH ? 42 : 32)); text(PIECE[t].name, x + w / 2, y + (TOUCH ? 92 : 70), TOUCH ? 21 : 15, COL.ink, 'center', '600'); text(money(unit(t)), x + w / 2, y + (TOUCH ? 118 : 89), TOUCH ? 19 : 14, priceCol(t), 'center', '600');
       if (t === asked) star(x + w - 14, y + 14, 10, true);
     });
   }
@@ -2344,7 +2396,9 @@ const scenes = {
       }
       if (pressed('KeyC') && s.saves.orders) resume('orders');
       else if (pressed('KeyV') && s.saves.free) resume('free');
+      else if (pressed('KeyJ') && s.saves.guest) resume('guest');
       else if (pressed('KeyF')) askNew('free', 0);
+      else if (pressed('KeyK')) askNew('guest', GUEST_I);
       else if (pressed('Enter') || pressed('Space')) askNew('orders', 0);
       else for (const [k, i] of [['Digit2', 1], ['Digit3', 2], ['Digit4', 3]]) if (pressed(k)) { askNew('orders', i); break; }
     },
@@ -2358,7 +2412,7 @@ const scenes = {
       else {
         panel(W / 2 - 340, 556, 680, 150);
         CONTROLS.forEach((c, i) => text(c, W / 2, 580 + i * 24, 17, COL.ink));
-        text('Enter: nhận đơn 1  ·  2, 3, 4: nhận thẳng đơn đó  ·  F: xây tự do', W / 2, 700, 19, COL.ink, 'center', '700');
+        text('Enter: nhận đơn 1  ·  2, 3, 4: nhận thẳng đơn đó  ·  F: xây tự do  ·  K: khách lạ', W / 2, 700, 17, COL.ink, 'center', '700');
       }
       const s = state;
       if (s.best.some(n => n)) { // the best stars this browser has seen for each order
@@ -2366,10 +2420,11 @@ const scenes = {
         const y = 160 + (TOUCH ? 24 : 19); text('Kỷ lục', x0 - 84, y, f, COL.ink, 'left', '700');
         s.best.forEach((n, o) => { text(`Đơn ${o + 1}`, x0 + o * cw, y, f, COL.soft, 'left', '600'); for (let i = 0; i < 3; i++) star(x0 + o * cw + (TOUCH ? 78 : 62) + i * (TOUCH ? 24 : 20), y, TOUCH ? 10 : 8, i < n); });
       }
+      if (s.bestRun.n) { const y = s.best.some(n => n) ? (TOUCH ? 214 : 204) : 160, h = TOUCH ? 48 : 38; panel(W / 2 - 230, y, 460, h); text(`Khách lạ: ${s.bestRun.n} khách liên tiếp · ${s.bestRun.stars} sao`, W / 2, y + h / 2, TOUCH ? 22 : 17, COL.ink, 'center', '700'); }
       if (s.ask) {
         ctx.fillStyle = 'rgba(40,30,40,0.5)'; ctx.fillRect(0, 0, W, H); panel(W / 2 - 380, 240, 760, 230);
         text('Bạn đang có bản lưu', W / 2, 280, 32, COL.ink, 'center', '800');
-        text(saveLine(s.saves[s.ask.mode]) + '. Chơi mới sẽ xoá bản này' + (s.ask.mode === 'orders' ? ' (kỷ lục vẫn giữ).' : '.'), W / 2, 324, TOUCH ? 23 : 19, COL.soft);
+        text(saveLine(s.saves[s.ask.mode]) + '. Chơi mới sẽ xoá bản này' + (s.ask.mode !== 'free' ? ' (kỷ lục vẫn giữ).' : '.'), W / 2, 324, TOUCH ? 23 : 19, COL.soft);
       }
       if (!TOUCH) titleBoxes().forEach(b => {
         ctx.save(); ctx.shadowColor = 'rgba(70,45,60,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3; rr(b.x, b.y, b.w, b.h, 14); ctx.fillStyle = '#fff4d6'; ctx.fill(); ctx.restore();
@@ -2384,10 +2439,10 @@ const scenes = {
       if (s.tour) { // inside the house in first person: only walking, looking and the way out
         if (pressed('KeyP')) { scene = 'pause'; return; }
         if (pressed('KeyT') || pressed('Escape')) { endTour(); return; }
-        if (pressed('Enter') && s.mode === 'orders' && s.tour.craft) { endTour(); submit(false); return; } // hand over the house you built
+        if (pressed('Enter') && s.mode !== 'free' && s.tour.craft) { endTour(); submit(false); return; } // hand over the house you built
         if (click && s.tour.craft) craftSwing(s.tour);
         if (pressed('KeyX') && s.tour.craft) craftPull(s.tour);
-        if (s.tour.craft && s.mode === 'orders') { s.timeLeft -= dt; if (s.timeLeft <= 0) { s.timeLeft = 0; endTour(); submit(true); return; } } // building by hand runs on the clock
+        if (s.tour.craft && s.mode !== 'free') { s.timeLeft -= dt; if (s.timeLeft <= 0) { s.timeLeft = 0; endTour(); submit(true); return; } } // building by hand runs on the clock
         if (pressed('KeyE')) tourUse();
         if (pressed('KeyF')) tourCarry();
         if (pressed('Space') && !s.tour.rest && s.tour.jy === 0) s.tour.vy = 3.4;
@@ -2430,7 +2485,7 @@ const scenes = {
       if (pressed('KeyT')) toggleWalk();
       if (pressed('KeyH')) startCraft();
       if (pressed('KeyV') || (s.mode === 'free' && pressed('Enter'))) { s.walk = null; s.preview = !s.preview; }
-      else if (pressed('Enter') && s.mode === 'orders') { submit(false); return; }
+      else if (pressed('Enter') && s.mode !== 'free') { submit(false); return; }
       const target = (s.preview || s.walk) ? 1 : 0;
       s.lift += (target - s.lift) * (1 - Math.exp(-dt * tune.lift_speed)); if (Math.abs(target - s.lift) < 0.002) s.lift = target;
       s.pt = target ? s.pt + dt : 0;
@@ -2458,7 +2513,7 @@ const scenes = {
         const i = s.cursor.y * N + s.cursor.x;
         if (i !== s.stroke.last && (PAINT.has(s.tool) || !s.stroke.once)) { s.stroke.last = i; s.stroke.once = true; placeAt(s.cursor.x, s.cursor.y); }
       } else if (s.stroke) { if (s.stroke.changes.length) s.undo.push(s.stroke.changes); s.stroke = null; }
-      if (s.mode === 'orders') {
+      if (s.mode !== 'free') {
         const ck = checklist(s.b, s.b2, s.order);
         if (s.ck && ck.some((l, i) => l.ok && s.ck[i] && !s.ck[i].ok)) { sfx.tick(); toast('Một yêu cầu đã đạt'); s.msgT = 1.2; }
         s.ck = ck;
@@ -2473,8 +2528,8 @@ const scenes = {
       drawBackground();
       const t = s.cursor, tl = s.tool, cb = curB(s), isObj = PIECE[tl] && PIECE[tl].layer === 'obj', st = isObj ? footStep(tl, s.rot) : null;
       const blocked = isObj && (cb.struct[t.y * N + t.x] || (st && (t.x + st[0] >= N || t.y + st[1] >= N || cb.struct[(t.y + st[1]) * N + t.x + st[0]])));
-      const bad = tl !== 'erase' && (!!blocked || (s.mode === 'orders' && !afford(unit(tl))));
-      const planL = s.mode === 'orders' && s.showPlan && !s.preview && !s.walk ? PLANS[s.order] : null;
+      const bad = tl !== 'erase' && (!!blocked || (s.mode !== 'free' && !afford(unit(tl))));
+      const planL = s.mode !== 'free' && s.showPlan && !s.preview && !s.walk ? PLANS[s.order] : null;
       const upperShown = s.multi && hasUpper(s.b2) && (s.lvl === 1 || s.preview || s.walk);
       const edit = { cursor: s.preview || s.tool === 'paint' ? null : { x: t.x, y: t.y, bad: bad && !s.walk },
         ghost: s.preview || s.walk || s.tool === 'erase' || s.tool === 'paint' ? null : { type: s.tool, x: t.x, y: t.y, rot: s.rot, bad }, hover: s.hover };
@@ -2507,7 +2562,8 @@ const scenes = {
       const g = s.review, shown = clamp(Math.floor((s.rt - 1.5) / 0.5) + 1, 0, g.stars);
       if (shown > s.shown) { sfx.star(shown - 1); s.shown = shown; }
       if (s.rt > 1.2 && (pressed('Enter') || pressed('Space'))) {
-        if (g.stars >= 1) {
+        if (s.run) { if (g.stars >= 1) startOrder(GUEST_I); else scene = 'results'; }
+        else if (g.stars >= 1) {
           if (s.order < ORDERS.length - 1) startOrder(s.order + 1); else scene = 'results';
         } else { s.tries++; startOrder(s.order); }
       }
@@ -2516,7 +2572,7 @@ const scenes = {
       const s = state, g = s.review, lift = clamp(s.rt / 1.2, 0, 1);
       drawBackground();
       text('Khách chấm điểm', W / 2, 38, 34, COL.ink, 'center', '800');
-      text(ORDERS[g.order].name + (g.timeUp ? ' · hết giờ' : ''), W / 2, 72, 19, COL.soft);
+      text(jobAt(g.order).name + (s.run ? ' · ' + GUEST.job.twist : '') + (g.timeUp ? ' · hết giờ' : ''), W / 2, 72, 19, COL.soft);
       ctx.fillStyle = 'rgba(255,250,242,0.5)'; rr(30, 100, 360, 290, 16); ctx.fill(); rr(402, 100, 500, 400, 16); ctx.fill();
       V = { ox: 210, oy: 190, z: 0.4 * 10 / N, cam: 0 }; drawWorld(newBoard(), { lift: 0 }); text('Trước', 210, 125, 20, COL.ink, 'center', '700');
       V = { ox: 652, oy: 160, z: 0.62 * 10 / N, cam: s.cam }; drawHouse(g.board, { lift, glowT: s.rt - 1.2 }); text('Sau', 652, 125, 20, COL.ink, 'center', '700');
@@ -2535,16 +2591,21 @@ const scenes = {
       const by = 520; for (let i = 0; i < 3; i++) star(W / 2 - 80 + i * 80, by, 32, i < s.shown);
       const budgetLine = g.left >= 0 ? `Còn dư ${money(g.left)} trong ngân sách` : 'Vượt ngân sách';
       const say = g.stars === 3 ? 'Tuyệt vời! Đúng ý em luôn, lại còn tiết kiệm.' : g.stars === 2 ? 'Nhà đẹp, đủ yêu cầu. Lần sau tiết kiệm hơn nhé.' :
-        g.stars === 1 ? 'Tạm được, nhưng còn thiếu vài thứ em cần.' : 'Chưa được rồi, làm lại giúp em nhé.';
+        g.stars === 1 ? 'Tạm được, nhưng còn thiếu vài thứ em cần.' : s.run ? 'Chưa được rồi, hẹn bạn dịp khác nhé.' : 'Chưa được rồi, làm lại giúp em nhé.';
       if (s.rt > 1.6) { text(say, W / 2, 578, 21, COL.ink, 'center', '700'); text(budgetLine + (g.record ? ' · Kỷ lục mới của bạn!' : ''), W / 2, 606, 17, g.record ? COL.green : COL.soft); }
-      if (s.rt > 1.2 && !TOUCH) text(g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Enter: nhận đơn tiếp theo' : 'Enter: xem kết quả') : 'Enter: làm lại đơn này', W / 2, 660, 22, COL.ink, 'center', '700');
+      if (s.rt > 1.2 && !TOUCH) text('Enter: ' + nextLabel(g).toLowerCase(), W / 2, 660, 22, COL.ink, 'center', '700');
     },
   },
   results: {
-    update() { if (pressed('Enter')) newGame('orders', 0); else if (pressed('KeyT')) goTitle(); },
+    update() { if (pressed('Enter')) newGame(state.run ? 'guest' : 'orders', state.run ? GUEST_I : 0); else if (pressed('KeyT')) goTitle(); },
     draw() {
       const s = state; drawBackground();
       text('Kết quả phiên làm việc', W / 2, 90, 44, COL.ink, 'center', '800');
+      if (s.run) {
+        panel(W / 2 - 300, 170, 600, 230); text(`${s.run.n} khách`, W / 2, 245, 72, COL.green, 'center', '800'); text(`hài lòng liên tiếp · ${s.run.stars} sao`, W / 2, 315, 26, COL.ink, 'center', '700');
+        const b = readRun(); text(b.n && b.n === s.run.n && b.stars === s.run.stars ? 'Đây là kỷ lục của bạn!' : b.n ? `Kỷ lục: ${b.n} khách · ${b.stars} sao` : 'Khách tiếp theo đang chờ bạn', W / 2, 362, 20, COL.soft, 'center', '600');
+        if (!TOUCH) text('Enter: chơi lại  ·  T: về màn hình chính', W / 2, 600, 22, COL.ink, 'center', '700'); return;
+      }
       for (let o = 0; o < ORDERS.length; o++) {
         const x = 175 + o * 310, got = s.stars[o] || 0; panel(x - 145, 160, 290, 200);
         text(`Đơn ${o + 1}`, x, 190, 22, COL.ink, 'center', '700'); text(ORDERS[o].name, x, 218, 16, COL.soft);

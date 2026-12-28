@@ -76,6 +76,7 @@ Màn hình mở thẳng vào một mảnh đất trống. Thẻ khách hiện l�
 - [x] Chơi bằng cảm ứng trên điện thoại và máy tính bảng (nút và thanh chọn đồ to cho ngón tay, thanh chọn đồ hiện 7 ô một lần, mũi tên đổi trang, bảng Đồ khác và bảng màu sơn to hơn): nút trên màn hình thay phím, cử chỉ chạm, kéo, chụm hai ngón; tham quan có cần điều khiển và kéo để nhìn; báo xoay ngang khi cầm dọc; nút Toàn màn hình ở màn hình chính
 - [x] Khách gọi điện giữa đơn: nhờ thêm một món trong 50 giây, kịp thì cộng ngân sách (giá món + 200), bỏ qua không mất gì; lưu cùng nhà đang xây
 - [x] Tham quan ban đêm: phím L hoặc nút Ban đêm, trời sao, trăng khuyết, đèn phòng sáng hơn, cửa sổ sáng vàng nhìn từ ngoài
+- [x] Khách lạ (phím K): đơn ngẫu nhiên nối tiếp, không bản vẽ, mỗi khách một tình huống (giá gỗ tăng, đồ nội thất giảm giá, gấp giờ, giới hạn ô sàn, sơn nhiều tường); 0 sao là hết lượt, có kỷ lục và lưu riêng
 
 ## Your systems
 - đơn của khách · in the slice
