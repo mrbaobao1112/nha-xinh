@@ -7,37 +7,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Nhà Xinh</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #1d1a1f; overflow: hidden; }
-  body { font-variant-numeric: tabular-nums; }
-  canvas { display: block; margin: 0 auto; }
-  html, body, canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  /* the buttons of a phone or tablet: they sit over the canvas and press the keys the game already knows */
-  #tc { position: fixed; z-index: 5; pointer-events: none; display: none; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
-  body.touch #tc { display: block; }
-  #tc .tb { position: absolute; pointer-events: auto; box-sizing: border-box; min-width: 48px; height: 52px; padding: 0 8px; display: flex; align-items: center; justify-content: center; text-align: center;
-    border: 2px solid rgba(120,90,80,0.45); border-radius: 12px; background: rgba(255,248,238,0.88); color: #3c2d32; font-weight: 700; font-size: 15px; line-height: 1.05; }
-  #tc .tb.big { width: 78px; height: 78px; border-radius: 20px; font-size: 17px; }
-  #tc .tb.wide { padding: 0 16px; height: 54px; font-size: 17px; }
-  #tc .pk { position: absolute; left: 164px; width: 340px; bottom: 8px; display: none; gap: 6px; pointer-events: none; }
-  #tc .pk .tb { position: relative; flex: 1 1 0; min-width: 0; height: 66px; padding: 0 2px; flex-direction: column; gap: 3px; font-size: 13px; }
-  #tc .pk .tb small { font-size: 11px; font-weight: 600; opacity: 0.75; }
-  #tc .pk .tb i { display: block; width: 22px; height: 7px; border-radius: 3px; border: 1px solid rgba(60,45,35,0.4); }
-  #tc .pk .tb.nav { flex: 0 0 34px; font-size: 22px; }
-  #tc .tb.prs, #tc .tb.act { background: #fff4d6; border-color: #e0a93a; }
-  #tc .joy { position: absolute; pointer-events: auto; left: 18px; bottom: 18px; width: 140px; height: 140px; border-radius: 36px; background: rgba(255,248,238,0.4); border: 2px solid rgba(120,90,80,0.4); }
-  #tc .joy i { position: absolute; left: 40px; top: 40px; width: 56px; height: 56px; border-radius: 14px; background: rgba(255,248,238,0.92); border: 2px solid rgba(120,90,80,0.6); }
-  #rot { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #1d1a1f; color: #fff4d6; font: 700 20px "Segoe UI", Arial, sans-serif; }
-</style>
+<link rel="stylesheet" href="ui.css">
 </head>
 <body>
+<canvas id="w3"></canvas>
 <canvas id="game"></canvas>
+<div id="ui"></div>
 <script src="vendor/three.js"></script>
 <script src="config.js"></script>
 <script src="assets/floor_wood.js"></script>
 <script src="assets/wallpaper.js"></script>
 <script src="assets/ceiling.js"></script>
-<script src="assets/roof.js"></script>
+<script src="world3d.js"></script>
+<script src="ui.js"></script>
 <script>
 'use strict';
 // Nhà Xinh: build a modern house for a client, in an isometric 2.5D diorama, against a clock and a budget.
@@ -47,17 +29,10 @@
 const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
-const W = 1280, H = 720;        // logical size
+let W = 1280; const H = 720;    // logical size: always 720 high, as wide as the window
 const PIXEL = false;
-const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+const FONT = 'Nunito, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 const TITLE = 'Nhà Xinh';
-const CONTROLS = [
-  'Chuột hoặc phím mũi tên: chọn ô',
-  'Click hoặc Space: đặt (giữ và kéo để xây dài)',
-  'R hoặc chuột phải: xoay đồ · Q / E: xoay góc nhìn',
-  'Z: hoàn tác · V: xem nhà · T: tham quan · H: xây tay (thử) · Enter: nộp',
-  'P: tạm dừng · M: tắt tiếng',
-];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap';
 let TOUCH = params.get('touch') === '1' || (params.get('touch') !== '0' && matchMedia('(pointer: coarse)').matches); // a phone or a tablet: buttons on the screen (?touch=1 forces them)
@@ -65,7 +40,6 @@ let lastType = 'mouse';          // the kind of pointer that pressed last
 const JOY = { x: 0, y: 0 };      // the walking stick on the screen, -1 to 1
 const tk = s => !TOUCH ? s : String(s).replace('(bấm B)', '(nút Bản vẽ)').replace('bấm G, hoặc T để vào nhà sơn', 'chọn Sơn, hoặc nút Tham quan để vào nhà sơn').replace(/ \(phím \d\)/g, '')
   .replace('Bấm V hoặc Enter để xem nhà hoàn thành.', 'Bấm nút Xem nhà để xem nhà hoàn thành.').replace('Mũi tên hoặc click để đi · T hoặc V để ra ngoài · đồng hồ đang dừng', 'Chạm để đi · nút Tham quan để ra ngoài · đồng hồ đang dừng'); // key names in words become button names
-const TOUCH_CONTROLS = ['Chạm vào ô để đặt · giữ và kéo để xây dài', 'Hai ngón: kéo để dịch khung, chụm để phóng to', 'Nút bên trái: xoay, hoàn tác, bản vẽ, nộp nhà'];
 let seed;
 function rng() { // mulberry32; every gameplay random call reads this, never Math.random
   seed = (seed + 0x6D2B79F5) | 0;
@@ -79,6 +53,7 @@ const events = []; // window.game.events: anything the game wants a run to see
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 function fit() {
+  W = Math.round(Math.max(960, Math.min(1700, H * innerWidth / Math.max(1, innerHeight)))); // no bars beside the picture, on a phone or a wide screen
   const k = Math.min(innerWidth / W, innerHeight / H);
   const s = PIXEL ? Math.max(1, Math.floor(k)) : k;
   const r = PIXEL ? 1 : s * (devicePixelRatio || 1);
@@ -86,6 +61,7 @@ function fit() {
   canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
   canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
   canvas.style.imageRendering = PIXEL ? 'pixelated' : 'auto';
+  Object.assign(document.getElementById('w3').style, { width: canvas.style.width, height: canvas.style.height, top: canvas.style.marginTop, left: Math.max(0, (innerWidth - W * s) / 2) + 'px' });
   if (window.__tcPlace) window.__tcPlace();
   ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
 }
@@ -156,7 +132,7 @@ function shd(c, k) {
   return `rgb(${Math.min(255, Math.round(A[0] * k))},${Math.min(255, Math.round(A[1] * k))},${Math.min(255, Math.round(A[2] * k))})`;
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const COL = { ink: '#3a3430', panel: 'rgba(255,250,242,0.93)', gold: '#f2a93b', red: '#d9533f', green: '#4f9a5b', soft: '#8a7b70' };
+const COL = { ink: '#4a3f3a', panel: 'rgba(255,250,242,0.95)', gold: '#f2ab45', red: '#cf4b38', green: '#55976a', soft: '#8a7a70' };
 function rr(x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -232,8 +208,8 @@ const PIECE = {
   tub: { layer: 'obj', name: 'Bồn tắm' }, toilet: { layer: 'obj', name: 'Bồn cầu' }, basin: { layer: 'obj', name: 'Lavabo' },
 };
 const TOOLS = ['floor', 'wall', 'door', 'window', 'bigwindow', 'bed', 'sofa', 'table', 'plant', 'lamp', 'stairs', 'paint', 'erase', 'tv', 'wardrobe', 'bookshelf', 'fridge', 'rug', 'chair', 'stove', 'sink', 'counter', 'tub', 'toilet', 'basin'];
-const PAL_ITEMS = ['floor', 'wall', 'door', 'window', 'bigwindow', 'bed', 'sofa', 'table', 'plant', 'lamp', 'stairs', 'paint', 'erase', 'more']; // the bar; 'more' opens the other furniture
-const EXTRAS = ['tv', 'wardrobe', 'bookshelf', 'rug', 'chair', 'fridge', 'stove', 'sink', 'counter', 'tub', 'toilet', 'basin']; // five to a row in the list
+const SHELF = [['Khung nhà', ['floor', 'wall', 'door', 'window', 'bigwindow', 'stairs', 'paint', 'erase']], ['Phòng khách', ['sofa', 'table', 'chair', 'tv', 'bookshelf', 'rug', 'plant', 'lamp']],
+  ['Ngủ, bếp, tắm', ['bed', 'wardrobe', 'fridge', 'stove', 'sink', 'counter', 'tub', 'toilet', 'basin']]]; // the tray, one page per tab
 const KEYOF = { floor: '1', wall: '2', door: '3', window: '4', bigwindow: '5', bed: '6', sofa: '7', table: '8', plant: '9', lamp: '0', stairs: 'N', paint: 'G', erase: 'X' };
 const PAINT = new Set(['floor', 'wall', 'erase']); // tools that paint a line while dragged
 const PRICE = {}; // what today's prices are multiplied by, per piece: a passing client can come with dear wood or a furniture sale
@@ -607,6 +583,12 @@ function makeDemo() { // the house on the title screen, in the middle of the lot
   S.rev = 1; return S;
 }
 const DEMO = makeDemo();
+const SHOW = (() => { // the two-storey house behind the title
+  const A = newBoard(0), B = newBoard(1), room = (S, x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x === x0 || y === y0 || x === x1 || y === y1) S.struct[y * N + x] = 'wall'; else S.ground[y * N + x] = 1; };
+  const put = (S, t, l) => l.forEach(([x, y]) => { S.struct[y * N + x] = t; }), stand = (t, l) => l.forEach(([x, y]) => { A.obj[y * N + x] = { t, r: 0 }; });
+  room(A, 2, 4, 10, 9); room(B, 5, 4, 10, 9); put(A, 'door', [[4, 9]]); put(A, 'bigwindow', [[6, 9], [7, 9], [8, 9], [10, 6], [10, 7]]); put(A, 'window', [[3, 4], [2, 6]]);
+  put(B, 'window', [[10, 6], [10, 7]]); put(B, 'bigwindow', [[7, 9], [8, 9]]); stand('plant', [[3, 10], [5, 10], [11, 9]]); A.rev = B.rev = 1; return [A, B];
+})();
 // ---- The client's call: once in each order, part way through, the client asks for one more thing against a short clock.
 // Doing it in time pays the piece back and more, for as long as that piece stays in the house. Letting it go costs nothing.
 const WISH_SAY = { tv: 'Tối cả nhà em hay xem bóng đá, thêm giúp em cái tivi nhé!', wardrobe: 'Quần áo nhà em nhiều lắm, cho em xin cái tủ áo nhé!',
@@ -765,33 +747,6 @@ function drawHouse(B, o) { // both floors of a finished house (the review's 'aft
   drawWorld(B.b0, { ...o, hLift: up ? Math.max(o.lift || 0, 0) : undefined, above: up ? B.b1 : null });
   if (up) drawWorld(B.b1, o);
 }
-// Picture icons made with GameAssetStudio (assets/icons/<piece>.png); a piece with no picture, or one not loaded yet, is drawn by hand as before
-const ICON_IMG = {};
-['sofa', 'bed', 'lamp', 'tv', 'table', 'plant', 'wardrobe', 'bookshelf', 'fridge', 'rug', 'chair', 'stove', 'sink', 'counter', 'tub', 'toilet', 'basin', 'stairs', 'floor', 'wall', 'door', 'window', 'bigwindow', 'paint'].forEach(k => { const im = new Image(); im.onload = () => { ICON_IMG[k] = im; }; im.src = 'assets/icons/' + k + '.png'; });
-function drawIcon(type, cx, cy) { // a small picture of one piece, for the palette and the figures scene
-  if (ICON_IMG[type]) {
-    const s = 46, ix = cx - (type === 'more' || type === 'erase' ? 0 : 5); ctx.drawImage(ICON_IMG[type], ix - s / 2, cy - s / 2 + 3, s, s); // a little to the left and low, clear of the price
-    if (type === 'paint') { ctx.beginPath(); ctx.arc(cx + 11, cy + 18, 7, 0, Math.PI * 2); ctx.fillStyle = state && state.paintCol ? state.paintCol : '#ffffff'; ctx.fill(); ctx.strokeStyle = '#3d4047'; ctx.lineWidth = 2.5; ctx.stroke(); } // the colour you have chosen
-    return;
-  }
-  if (type === 'more') { // the last of the other furniture you chose, with a small arrow
-    drawIcon(state && state.extra || 'tv', cx, cy); ctx.fillStyle = COL.soft; ctx.beginPath(); ctx.moveTo(cx - 6, cy + 24); ctx.lineTo(cx + 6, cy + 24); ctx.lineTo(cx, cy + 31); ctx.closePath(); ctx.fill(); return;
-  }
-  const saved = V; V = { ox: cx, oy: cy, z: BIG[type] ? 0.5 : 0.62, cam: 0 };
-  if (BIG[type]) { const st = footStep(type, 0); V.ox = cx + (type === 'stairs' ? -9 : st[0] ? -10 : 10); V.oy = cy - 4 + (type === 'stairs' ? 5 : 0); } // two tiles, drawn a little smaller
-  if (type === 'floor') groundTile(0, 0, 0, 0, true);
-  else if (type === 'erase') {
-    ctx.strokeStyle = COL.red; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath();
-    ctx.moveTo(cx - 14, cy - 4); ctx.lineTo(cx + 14, cy + 24); ctx.moveTo(cx + 14, cy - 4); ctx.lineTo(cx - 14, cy + 24); ctx.stroke(); ctx.lineCap = 'butt';
-  } else if (type === 'paint') { // a roller in the colour you have chosen
-    ctx.fillStyle = state && state.paintCol ? state.paintCol : '#ffffff'; rr(cx - 17, cy - 12, 34, 15, 5); ctx.fill(); ctx.strokeStyle = '#3d4047'; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx + 17, cy - 4); ctx.lineTo(cx + 22, cy - 4); ctx.lineTo(cx + 22, cy + 7); ctx.lineTo(cx, cy + 7); ctx.lineTo(cx, cy + 14); ctx.stroke();
-    ctx.fillStyle = '#c79a68'; rr(cx - 4, cy + 12, 8, 14, 3); ctx.fill(); ctx.stroke();
-  } else if (PIECE[type].layer === 'struct') drawStruct(type, 0, 0, 34, 0);
-  else drawPieceAt(type, 0, 0, 0, 0, 0);
-  V = saved;
-}
-
 // ---- First-person tour (three.js): the finished house, built again in 3D ---------------------------
 // 1 tile = 1 metre. Walls stand on the tile centres, thin; a door tile is an opening, a window tile a window.
 const FP = { tried: false, ok: false };
@@ -807,7 +762,7 @@ function fpInit() { // made on the first tour; false when this browser has no We
     if (typeof THREE === 'undefined') return false;
     const q = CHEAP ? 0.5 : 1;
     const r = new THREE.WebGLRenderer({ antialias: !CHEAP });
-    r.setPixelRatio(1); r.setSize(Math.round(W * q), Math.round(H * q), false);
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.92; r.setPixelRatio(1); r.setSize(Math.round(W * q), Math.round(H * q), false);
     const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xefc3a6, 16, 70);
     const cam = new THREE.PerspectiveCamera(72, W / H, 0.05, 120); cam.rotation.order = 'YXZ';
     const skyTex = fpTex(8, 256, (g, w, h) => {
@@ -827,9 +782,9 @@ function fpInit() { // made on the first tour; false when this browser has no We
     });
     const skyN = new THREE.Mesh(new THREE.SphereGeometry(88, 32, 16), new THREE.MeshBasicMaterial({ map: nightTex, side: THREE.BackSide, fog: false, transparent: true, opacity: 0, depthWrite: false }));
     skyN.renderOrder = -1; skyN.visible = false; scene.add(skyN);
-    const hemi = new THREE.HemisphereLight(0xfff0dc, 0x8a7a68, 2.2); scene.add(hemi);
+    const hemi = new THREE.HemisphereLight(0xfff4e8, 0xb5a698, 2.2); scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffd9a8, 1.8); sun.position.set(-5, 8, 8); scene.add(sun);
-    const lawnTex = fpTex(64, 64, g => { g.fillStyle = '#9bb978'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#92b06f'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32); });
+    const lawnTex = fpTex(64, 64, g => { g.fillStyle = '#9cc56d'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#95be66'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32); });
     lawnTex.wrapS = lawnTex.wrapT = THREE.RepeatWrapping; lawnTex.repeat.set(60, 60);
     const lawn = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshLambertMaterial({ map: lawnTex }));
     lawn.rotation.x = -Math.PI / 2; lawn.position.set(N / 2, 0, N / 2); scene.add(lawn);
@@ -844,10 +799,9 @@ function fpInit() { // made on the first tour; false when this browser has no We
     Object.assign(FP, {
       ok: true, r, scene, cam, sky, skyN, hemi, sun, world, mats: {}, rects: [],
       box: new THREE.BoxGeometry(1, 1, 1), plane: new THREE.PlaneGeometry(1, 1), cone: new THREE.ConeGeometry(0.09, 0.75, 5),
-      cyl: new THREE.CylinderGeometry(1, 1, 1, 14), shade: new THREE.CylinderGeometry(0.15, 0.24, 0.3, 16, 1, true),
+      cyl: new THREE.CylinderGeometry(1, 1, 1, 14), 
       floorMat: new THREE.MeshLambertMaterial({ map: floorTex }),
       ceilMat: new THREE.MeshLambertMaterial({ color: '#f8f3eb', emissive: 0x6b6459 }),
-      roofMat: new THREE.MeshLambertMaterial({ color: '#d9d4cf' }),
       glass: new THREE.MeshBasicMaterial({ color: 0xbfe3f5, transparent: true, opacity: 0.28, side: THREE.DoubleSide, fog: false }),
     });
     if (window.TEX_FLOOR_WOOD) { // the picture of wood planks replaces the drawn floor once it has loaded
@@ -862,12 +816,8 @@ function fpInit() { // made on the first tour; false when this browser has no We
         FP.ceilMat.map = t; FP.ceilMat.needsUpdate = true;
       }; im.src = window.TEX_CEILING;
     }
-    if (window.TEX_ROOF) { // roof tiles, the same way
-      const im = new Image(); im.onload = () => {
-        const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
-        FP.roofMat.map = t; FP.roofMat.color.set('#ffffff'); FP.roofMat.needsUpdate = true;
-      }; im.src = window.TEX_ROOF;
-    }
+    FP.soft = new THREE.MeshLambertMaterial({ vertexColors: true }); FP.leafMat = new THREE.MeshLambertMaterial(); // furniture, roof and garden come from world3d.js
+    FP.shine = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffc870, emissiveIntensity: 0.9 }); scene.add(W3.TOUR.yard(FP.soft, FP.leafMat));
     scene.add(cam); fpHands(); // the camera is in the scene so its hands are lit like the room
     const tvc = document.createElement('canvas'); tvc.width = 160; tvc.height = 90; const tvTex = new THREE.CanvasTexture(tvc); tvTex.colorSpace = THREE.SRGBColorSpace;
     FP.tvc = tvc; FP.tvTex = tvTex; FP.tvMat = new THREE.MeshBasicMaterial({ map: tvTex });
@@ -877,7 +827,7 @@ function fpInit() { // made on the first tour; false when this browser has no We
 }
 const fpMat = (col, extra) => { const k = col + (extra ? JSON.stringify(extra) : ''); return FP.mats[k] || (FP.mats[k] = new THREE.MeshLambertMaterial(Object.assign({ color: col }, extra))); };
 // Wallpaper: the walls (and the coat of paint on them) show a pattern that follows the world, not each box, so it runs on across the wall parts.
-// The paint colour multiplies the pattern. The picture arrives a moment after the first build, so it is swapped into one shared texture.
+// The paint colour multiplies the pattern, which only shows faintly. The picture arrives a moment after the first build, so it is swapped into one shared texture.
 const WALLPAPER_SCALE = 0.5; // the pattern repeats every 2 m
 function fpWallTex() {
   if (FP.wallTex) return FP.wallTex;
@@ -894,97 +844,29 @@ function fpWallMat(col) { // like fpMat(col), with the wallpaper pattern
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpPos; varying vec3 vWpN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWpPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWpN = normalize(mat3(modelMatrix) * normal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpPos; varying vec3 vWpN; uniform float wpScale;')
-      .replace('#include <map_fragment>', 'vec3 wn = abs(vWpN); vec2 wuv = (wn.x > wn.z ? vec2(vWpPos.z, vWpPos.y) : vec2(vWpPos.x, vWpPos.y)) * wpScale; diffuseColor *= texture2D(map, wuv);');
+      .replace('#include <map_fragment>', 'vec3 wn = abs(vWpN); vec2 wuv = (wn.x > wn.z ? vec2(vWpPos.z, vWpPos.y) : vec2(vWpPos.x, vWpPos.y)) * wpScale; diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, wuv).rgb, 0.3);');
   };
   return m;
 }
 function fpPiece(t, on, key) { // one piece of furniture, facing -Z (its head or back end), standing on y = 0; key: where it stands, so a door keeps its swing between rebuilds
   const g = new THREE.Group();
-  const b = (w, h, d, x, y, z, col, par = g) => { const m = new THREE.Mesh(FP.box, fpMat(col)); m.scale.set(w, h, d); m.position.set(x, y, z); par.add(m); return m; };
-  const hinge = (x, y, z, apply) => { // a door or drawer that swings between shut (0) and open (1); apply(p, a) poses it
-    const p = new THREE.Group(); p.position.set(x, y, z); g.add(p);
-    const tgt = on === true ? 1 : 0, ang = key && FP.door && FP.door[key] !== undefined ? FP.door[key] : tgt;
-    if (key && FP.doors) FP.doors.push({ key, p, apply, tgt, ang });
-    apply(p, ang); return p;
+  const k = W3.baked(t, false), add = (geo, mat, x = 0, y = 0, z = 0, par = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); par.add(m); return m; };
+  const box = (w, h, d, x, y, z, mat) => add(FP.box, mat, x, y, z).scale.set(w, h, d), light = (c, power, x, y, z) => { const l = new THREE.PointLight(c, power, 0, 2); l.position.set(x, y, z); g.add(l); };
+  const hinge = (i, apply) => { // a door that swings between shut (0) and open (1); apply(p, a) poses it
+    const p = new THREE.Group(), at = W3.LEAF[t][i].at; p.position.set(...at); g.add(p); add(W3.TOUR.leaf(t, i), FP.soft, 0, 0, 0, p);
+    const tgt = on === true ? 1 : 0, ang = key && FP.door && FP.door[key + '/' + i] !== undefined ? FP.door[key + '/' + i] : tgt;
+    if (key && FP.doors) FP.doors.push({ key: key + '/' + i, p, apply, tgt, ang }); apply(p, ang);
   };
-  if (t === 'bed') { // 1 x 2
-    b(0.98, 0.28, 1.96, 0, 0.14, 0, '#a87d52'); b(0.9, 0.2, 1.86, 0, 0.38, 0, '#f1ece4');
-    b(0.7, 0.12, 0.4, 0, 0.54, -0.72, '#ffffff'); b(0.92, 0.06, 1.1, 0, 0.51, 0.3, '#6f93b8'); b(1, 0.75, 0.08, 0, 0.55, -0.98, '#8d6641');
-  } else if (t === 'sofa') { // 2 x 1
-    b(2, 0.4, 0.95, 0, 0.2, 0, '#6d8fb0'); b(2, 0.5, 0.28, 0, 0.62, -0.36, '#52708f');
-    b(0.2, 0.58, 0.95, -0.9, 0.46, 0, '#52708f'); b(0.2, 0.58, 0.95, 0.9, 0.46, 0, '#52708f');
-    b(0.8, 0.14, 0.62, -0.42, 0.47, 0.12, '#7c9fc0'); b(0.8, 0.14, 0.62, 0.42, 0.47, 0.12, '#7c9fc0');
-  } else if (t === 'table') { // 2 x 1
-    b(1.9, 0.07, 0.9, 0, 0.75, 0, '#e6c590');
-    for (const sx of [-0.86, 0.86]) for (const sz of [-0.4, 0.4]) b(0.07, 0.72, 0.07, sx, 0.36, sz, '#3d4047');
-  } else if (t === 'plant') {
-    const pot = new THREE.Mesh(FP.cyl, fpMat('#3f434b')); pot.scale.set(0.17, 0.35, 0.17); pot.position.y = 0.175; g.add(pot);
-    const greens = ['#5f8f56', '#6f9f62', '#7aa96b', '#558a4e'];
-    for (let k = 0; k < 7; k++) {
-      const outer = new THREE.Group(), inner = new THREE.Group();
-      outer.rotation.y = k * 0.9; outer.position.y = 0.35; inner.rotation.z = 0.28 + (k % 3) * 0.14;
-      const leaf = new THREE.Mesh(FP.cone, fpMat(greens[k % 4])); leaf.position.y = 0.375; leaf.scale.set(1, 1 + (k % 2) * 0.3, 0.45);
-      inner.add(leaf); outer.add(inner); g.add(outer);
-    }
-  } else if (t === 'stairs') { // 1 x 2: ten steps from the bottom (+Z) up to the top (-Z), where the second floor begins
-    for (let k = 0; k < 10; k++) { const hk = (k + 1) * FLOOR_H / 10; b(0.96, hk, 0.2, 0, hk / 2, 1 - (k + 0.5) * 0.2, k % 2 ? '#c79a68' : '#d9ae7c'); }
-  } else if (t === 'tv') { // 2 x 1, the screen looks towards +Z
-    b(1.9, 0.45, 0.5, 0, 0.225, -0.1, '#6b5238'); b(1.5, 0.84, 0.07, 0, 0.9, -0.2, '#1a1c20');
-    const scr = new THREE.Mesh(FP.plane, on === true ? FP.tvMat : fpMat('#2a2d33')); scr.scale.set(1.4, 0.74, 1); scr.position.set(0, 0.9, -0.16); g.add(scr);
-    if (on === true) { const pl = new THREE.PointLight(0x9ec8ff, 1.6, 0, 2); pl.position.set(0, 1, 0.6); g.add(pl); }
-  } else if (t === 'counter') { // 1 x 1, back to -Z
-    b(0.95, 0.88, 0.6, 0, 0.44, -0.15, '#c9b89a'); b(0.97, 0.05, 0.62, 0, 0.905, -0.15, '#3d4047'); b(0.02, 0.7, 0.02, 0, 0.45, 0.16, '#8d7a5c');
-  } else if (t === 'stove') { // 2 x 1
-    b(1.9, 0.88, 0.6, 0, 0.44, -0.15, '#c9ccd0'); b(1.9, 0.04, 0.6, 0, 0.9, -0.15, '#2a2d33');
-    for (const sx of [-0.5, 0.5]) for (const sz of [-0.3, 0]) { const r = new THREE.Mesh(FP.cyl, on === true ? fpMat('#ff5a2a', { emissive: 0xff3a10 }) : fpMat('#15161a')); r.scale.set(0.13, 0.025, 0.13); r.position.set(sx, 0.935, sz); g.add(r); }
-    b(1.5, 0.5, 0.03, 0, 0.45, 0.16, '#8a8e94'); b(1.2, 0.28, 0.02, 0, 0.5, 0.18, '#1a1c20'); b(1.4, 0.03, 0.04, 0, 0.78, 0.18, '#6b7078');
-    if (on === true) { const pl = new THREE.PointLight(0xff7a3a, 1.4, 0, 2); pl.position.set(0, 1.2, 0.1); g.add(pl); }
-  } else if (t === 'sink') { // 2 x 1
-    b(1.9, 0.88, 0.6, 0, 0.44, -0.15, '#c9b89a'); b(1.9, 0.05, 0.62, 0, 0.905, -0.15, '#3d4047'); b(0.7, 0.03, 0.4, -0.45, 0.935, -0.12, '#a9b0b6');
-    b(0.04, 0.3, 0.04, -0.45, 1.07, -0.38, '#c0c4c8'); b(0.04, 0.04, 0.22, -0.45, 1.21, -0.28, '#c0c4c8');
-    if (on === true) { const w = new THREE.Mesh(FP.box, FP.waterMat); w.scale.set(0.03, 0.27, 0.03); w.position.set(-0.45, 1.06, -0.18); g.add(w); }
-  } else if (t === 'chair') {
-    b(0.5, 0.05, 0.5, 0, 0.45, 0, '#c79a68'); b(0.5, 0.5, 0.05, 0, 0.72, -0.23, '#b4875a');
-    for (const sx of [-0.2, 0.2]) for (const sz of [-0.2, 0.2]) b(0.04, 0.43, 0.04, sx, 0.215, sz, '#a67c52');
-  } else if (t === 'tub') { // 2 x 1
-    b(1.9, 0.55, 0.8, 0, 0.275, 0, '#f2f4f5'); b(1.7, 0.02, 0.6, 0, 0.5, 0, on === true ? '#7fc8ee' : '#dfe6ea');
-    b(0.05, 0.2, 0.05, -0.8, 0.65, -0.3, '#c0c4c8'); b(0.04, 0.04, 0.18, -0.8, 0.76, -0.22, '#c0c4c8');
-    if (on === true) { const w = new THREE.Mesh(FP.box, FP.waterMat); w.scale.set(0.03, 0.22, 0.03); w.position.set(-0.8, 0.63, -0.14); g.add(w); }
-  } else if (t === 'toilet') { // 1 x 1, the tank to -Z
-    b(0.4, 0.38, 0.5, 0, 0.19, 0.05, '#f4f6f7'); b(0.4, 0.45, 0.18, 0, 0.62, -0.22, '#f4f6f7'); b(0.38, 0.04, 0.42, 0, 0.4, 0.07, '#e4e8ea');
-  } else if (t === 'basin') { // 1 x 1
-    b(0.2, 0.6, 0.2, 0, 0.3, -0.15, '#f4f6f7'); b(0.5, 0.12, 0.4, 0, 0.66, -0.1, '#f4f6f7'); b(0.04, 0.18, 0.04, 0, 0.84, -0.25, '#c0c4c8'); b(0.04, 0.04, 0.16, 0, 0.92, -0.18, '#c0c4c8');
-    if (on === true) { const w = new THREE.Mesh(FP.box, FP.waterMat); w.scale.set(0.03, 0.2, 0.03); w.position.set(0, 0.82, -0.11); g.add(w); }
-  } else if (t === 'wardrobe') { // a hollow cabinet with clothes on a rail, and two doors on hinges
-    const wd = '#a67c52';
-    b(0.92, 2.0, 0.04, 0, 1.0, -0.41, '#8d6641'); for (const sx of [-0.44, 0.44]) b(0.04, 2.0, 0.56, sx, 1.0, -0.15, wd);
-    b(0.92, 0.04, 0.56, 0, 1.98, -0.15, wd); b(0.92, 0.06, 0.56, 0, 0.03, -0.15, wd); b(0.84, 0.03, 0.5, 0, 0.45, -0.15, '#b4875a'); b(0.84, 0.03, 0.03, 0, 1.75, -0.15, '#c0c4c8');
-    const cl = ['#d9604a', '#4f7cc9', '#e8dcc8', '#5ea06a', '#3d4047', '#e0b84a'];
-    for (let k = 0; k < 6; k++) b(0.05, 0.85, 0.34, -0.33 + k * 0.132, 1.3, -0.15, cl[k]);
-    for (const sd of [-1, 1]) { const p = hinge(sd * 0.46, 1.0, 0.145, (q, a) => { q.rotation.y = sd * a * 1.7; }); b(0.46, 1.96, 0.03, -sd * 0.23, 0, 0, wd, p); b(0.03, 0.2, 0.04, -sd * 0.4, 0, 0.03, '#d9c9a0', p); }
-  } else if (t === 'bookshelf') { // one book slides out when it is used
-    b(0.95, 1.9, 0.34, 0, 0.95, -0.3, '#8d6641');
-    const cols = ['#c94f4f', '#4f7cc9', '#e0b84a', '#5ea06a', '#8b5fb0', '#d98a3d'];
-    for (let row = 0; row < 4; row++) for (let k = 0; k < 6; k++) {
-      const h = 0.22 + ((k * 7 + row * 3) % 4) * 0.04, x = -0.38 + k * 0.15, y = 0.1 + row * 0.43 + h / 2 + 0.05;
-      if (row === 1 && k === 2) { const p = hinge(x, y, -0.15, (q, a) => { q.position.z = -0.15 + a * 0.22; q.rotation.y = a * 0.25; q.rotation.x = -a * 0.15; }); b(0.11, h, 0.18, 0, 0, 0, '#f2b84a', p); }
-      else b(0.11, h, 0.18, x, y, -0.15, cols[(k + row) % 6]);
-    }
-  } else if (t === 'fridge') { // a hollow fridge with shelves and food, and two doors
-    const wh = '#e8eaec';
-    b(0.85, 1.75, 0.04, 0, 0.875, -0.43, '#f3f1ea'); for (const sx of [-0.405, 0.405]) b(0.04, 1.75, 0.7, sx, 0.875, -0.1, wh);
-    b(0.85, 0.04, 0.7, 0, 1.73, -0.1, wh); b(0.85, 0.06, 0.7, 0, 0.03, -0.1, wh);
-    const food = ['#f6f6f2', '#6aa84f', '#d9534f', '#e8c34a', '#4f7cc9'];
-    for (const y of [0.5, 0.95, 1.3, 1.55]) { b(0.77, 0.03, 0.64, 0, y, -0.1, '#cfe4ea'); for (let k = 0; k < 4; k++) b(0.12, 0.16 + (k % 2) * 0.06, 0.14, -0.28 + k * 0.19, y + 0.1 + (k % 2) * 0.03, -0.1, food[(k + (y * 10 | 0)) % 5]); }
-    for (const [yc, hh] of [[0.615, 1.14], [1.47, 0.54]]) { const p = hinge(0.425, yc, 0.27, (q, a) => { q.rotation.y = a * 1.9; }); b(0.85, hh, 0.04, -0.425, 0, 0, wh, p); b(0.04, Math.min(0.5, hh * 0.45), 0.04, -0.745, 0, 0.035, '#6b7078', p); }
-  } else if (t === 'rug') { // 2 x 1, flat on the floor
-    b(1.9, 0.02, 0.9, 0, 0.01, 0, '#c46a5a'); b(1.6, 0.03, 0.62, 0, 0.015, 0, '#ecd0a6');
-  } else if (t === 'lamp') {
-    const base = new THREE.Mesh(FP.cyl, fpMat('#3d4047')); base.scale.set(0.16, 0.04, 0.16); base.position.y = 0.02; g.add(base);
-    const pole = new THREE.Mesh(FP.cyl, fpMat('#3d4047')); pole.scale.set(0.02, 1.45, 0.02); pole.position.y = 0.75; g.add(pole);
-    const sh = new THREE.Mesh(FP.shade, on === false ? fpMat('#d8cdb4', { side: THREE.DoubleSide }) : fpMat('#ffd98a', { emissive: 0xffc870, side: THREE.DoubleSide })); sh.position.y = 1.5; g.add(sh);
-    if (on !== false) { const pl = new THREE.PointLight(0xffd9a0, 2.5, 0, 2); pl.position.y = 1.4; g.add(pl); }
-  }
+  add(k.o, FP.soft); if (k.g) add(k.g, on === false ? FP.soft : FP.shine);
+  if (t === 'tv' && on === true) { add(FP.plane, FP.tvMat, 0, 0.9, -0.155).scale.set(1.38, 0.72, 1); light(0x9ec8ff, 1.6, 0, 1, 0.6); }
+  else if (t === 'stove' && on === true) { for (const [x, z] of [[-0.5, -0.3], [-0.5, 0], [0.5, 0]]) { const r = add(FP.cyl, fpMat('#ff5a2a', { emissive: 0xff3a10 }), x, 0.956, z); r.scale.set(0.12, 0.012, 0.12); } light(0xff7a3a, 1.4, 0, 1.2, 0.1); }
+  else if (t === 'sink' && on === true) box(0.03, 0.27, 0.03, -0.45, 1.06, -0.18, FP.waterMat);
+  else if (t === 'tub' && on === true) { box(0.03, 0.2, 0.03, -0.8, 0.66, -0.14, FP.waterMat); box(1.56, 0.02, 0.54, 0, 0.61, 0, FP.waterMat); }
+  else if (t === 'basin' && on === true) box(0.03, 0.13, 0.03, 0, 0.86, -0.12, FP.waterMat);
+  else if (t === 'lamp' && on !== false) light(0xffd9a0, 2.5, 0, 1.4, 0);
+  else if (t === 'wardrobe') [-1, 1].forEach((sd, i) => hinge(i, (q, a) => { q.rotation.y = sd * a * 1.7; }));
+  else if (t === 'fridge') [0, 1].forEach(i => hinge(i, (q, a) => { q.rotation.y = a * 1.9; }));
+  else if (t === 'bookshelf') hinge(0, (q, a) => { q.position.z = -0.26 + a * 0.24; q.rotation.y = a * 0.25; q.rotation.x = -a * 0.15; });
   return g;
 }
 function fpTvFrame(t) { // the picture on a television that is switched on
@@ -1024,30 +906,10 @@ function fpCeilGeo(x, y) { // a ceiling tile whose picture continues into the ne
   for (let n = 0; n < uv.count; n++) uv.setXY(n, (x + 0.5 + p.getX(n)) * CEIL_UV, (y + 0.5 + p.getY(n)) * CEIL_UV);
   return (k[key] = g);
 }
-const ROOF_UV = 0.25, ROOF_SLOPE = 0.7, ROOF_CAP = 1.8; // the roof picture covers 4 m; the roof rises 0.7 m per tile in from the eaves, up to 1.8 m
-function fpRoof(g, set, y0) { // a hipped roof over a set of tiles: each corner rises with its distance from the eaves, so any shape of house gets its slopes and ridge
-  if (!set.size) return;
-  const has = (x, y) => x >= 0 && y >= 0 && x < N && y < N && set.has(y * N + x), M = N + 1, src = [];
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-    const a = [has(i - 1, j - 1), has(i, j - 1), has(i - 1, j), has(i, j)];
-    if (a.some(Boolean) && !a.every(Boolean)) src.push([i, j]); // a corner on the edge of the roof
-  }
-  const ht = (i, j) => { let d = 99; for (const [a, b] of src) d = Math.min(d, Math.max(Math.abs(a - i), Math.abs(b - j))); return Math.min(ROOF_CAP, d * ROOF_SLOPE); };
-  const hs = {}, H = (i, j) => hs[j * M + i] !== undefined ? hs[j * M + i] : (hs[j * M + i] = ht(i, j)), pos = [], uv = [];
-  const vert = (i, j) => { pos.push(i, H(i, j), j); uv.push(i * ROOF_UV, j * ROOF_UV); };
-  set.forEach(t => {
-    const x = t % N, y = (t / N) | 0;
-    vert(x, y); vert(x + 1, y + 1); vert(x + 1, y); // two triangles, wound so they face up
-    vert(x, y); vert(x, y + 1); vert(x + 1, y + 1);
-  });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, FP.roofMat); m.position.y = y0; g.add(m);
-}
 function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
-  const an = analyze(S), H = WALL_H, T = WALL_T, yo = lv * FLOOR_H, rects = FP.rects[lv], roofTiles = new Set();
+  const an = analyze(S), H = WALL_H, T = WALL_T, yo = lv * FLOOR_H, rects = FP.rects[lv];
   const bx = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(FP.box, mat); m.scale.set(w, h, d); m.position.set(x, y + yo, z); g.add(m); return m; };
-  const wall = fpWallMat('#f6f1e7'), plain = fpMat('#f1ebdf'), frame = fpMat('#3d4047'), wood = fpMat('#c79a68'), roof = fpMat('#464951'), ceil = FP.ceilMat;
+  const wall = fpWallMat('#f6f1e7'), plain = fpMat('#f1ebdf'), frame = fpMat(roofStyle === 'japan' ? '#a9713f' : '#4a4745'), wood = fpMat('#c79a68'), roof = fpMat('#464951'), ceil = FP.ceilMat;
   const like = (x, y) => x >= 0 && y >= 0 && x < N && y < N && S.struct[y * N + x] !== '';
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, cx = x + 0.5, cz = y + 0.5;
@@ -1064,8 +926,7 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
     }
     if (covered && !(lv === 0 && isHole(S0, i))) { // the stairs open the ceiling above them
       if (above && (above.ground[i] || above.struct[i])) bx(1, 0.15, 1, cx, H + 0.075, cz, fpMat('#f4efe7')); // the slab of the second floor
-      else { const c = new THREE.Mesh(fpCeilGeo(x, y), ceil); c.rotation.x = Math.PI / 2; c.position.set(cx, yo + H, cz); g.add(c); bx(1, 0.1, 1, cx, H + 0.07, cz, roof);
-        roofTiles.add(i); } // the pitched roof over these tiles is built after the loop
+      else { const c = new THREE.Mesh(fpCeilGeo(x, y), ceil); c.rotation.x = Math.PI / 2; c.position.set(cx, yo + H, cz); g.add(c); bx(1, 0.1, 1, cx, H + 0.07, cz, roof); } // the roof itself is built after the loop
     }
     const ob = S.obj[i];
     if (ob && ob.head === undefined) {
@@ -1133,7 +994,8 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
     }
     for (let k = n0; k < g.children.length; k++) { const m = g.children[k]; if (m.isMesh) { m.userData.open = i; FP.openMeshes[lv].push(m); } }
   }
-  fpRoof(g, roofTiles, yo + H + 0.12);
+  const top = W3.TOUR.roof(S, an, above, yo + H + 0.1, roofStyle, FP.soft, FP.leafMat); if (top) g.add(top);
+  if (!lv) { const p = W3.TOUR.path(S, an, FP.soft); if (p) g.add(p); }
   for (const r of an.roomPts.slice(0, 3)) { // a ceiling light and a warm glow in each room
     const lamp = new THREE.Mesh(FP.cyl, fpMat("#fff6dc", { emissive: 0xffe9b0 })); lamp.scale.set(0.24, 0.03, 0.24); lamp.position.set(r.cx, yo + H - 0.015, r.cy); g.add(lamp);
     const l = new THREE.PointLight(0xffe2b0, 2, 0, 2); l.position.set(r.cx, yo + 1.9, r.cy); g.add(l); FP.roomLights.push(l);
@@ -1156,8 +1018,8 @@ function fpNight(k, inside) { // k: 0 the sunset, 1 deep night
   const mixc = (c, name, day, night) => { const p = NIGHT[name] || (NIGHT[name] = [new THREE.Color(day), new THREE.Color(night)]); c.lerpColors(p[0], p[1], k); };
   FP.skyN.visible = k > 0; FP.skyN.material.opacity = k; FP.skyN.position.copy(FP.cam.position);
   mixc(FP.scene.fog.color, 'fog', 0xefc3a6, 0x2c3260);
-  mixc(FP.hemi.color, 'hemi', 0xfff0dc, 0x8fa0e0); mixc(FP.hemi.groundColor, 'ground', 0x8a7a68, 0x3a3f60); FP.hemi.intensity = 2.2 - 1.65 * k;
-  mixc(FP.sun.color, 'sun', 0xffd9a8, 0xa9bcff); FP.sun.intensity = 1.8 - 1.45 * k;
+  mixc(FP.hemi.color, 'hemi', 0xfff4e8, 0x8fa0e0); mixc(FP.hemi.groundColor, 'ground', 0xb5a698, 0x3a3f60); FP.hemi.intensity = 2.2 - 1.65 * k;
+  mixc(FP.sun.color, 'sun', 0xffe6c4, 0xa9bcff); FP.sun.intensity = 1.8 - 1.45 * k;
   for (const l of FP.roomLights) l.intensity = 2 + 2.2 * k; // the room lights carry the house at night
   mixc(FP.ceilMat.emissive, 'ceil', 0x6b6459, 0x2e2a26);
   mixc(FP.glass.color, inside ? 'glassIn' : 'glassOut', 0xbfe3f5, inside ? 0x1a2348 : 0xffcf7a); // lit windows from the garden, dark ones from the room
@@ -1189,15 +1051,15 @@ function endTour() { // leaving: anything still in the hands goes back where it 
   fpHold(null); s.tour = null; document.exitPointerLock && document.exitPointerLock();
 }
 function fpHands() { // two arms in the camera's view: coat sleeves, cuffs, hands with fingers and a thumb
-  const skin = '#f2c9a0', coat = '#d9604a', cuff = '#f4efe7'; let order = 1000;
+  const skin = '#f2c9a0', coat = '#7fae93', cuff = '#f8f1e4', round = W3.TOUR.pill(); let order = 1000;
   const part = (g, w, h, d, x, y, z, col, ry) => { // drawn over the room in the order they are made, never inside a wall
-    const b = new THREE.Mesh(FP.box, new THREE.MeshLambertMaterial({ color: col, depthTest: false }));
+    const b = new THREE.Mesh(round, new THREE.MeshLambertMaterial({ color: col, depthTest: false }));
     b.scale.set(w, h, d); b.position.set(x, y, z); if (ry) b.rotation.y = ry; b.renderOrder = order++; g.add(b);
   };
   const arm = side => {
     const g = new THREE.Group();
     part(g, 0.085, 0.085, 0.46, 0, 0, -0.23, coat); part(g, 0.093, 0.093, 0.035, 0, 0, -0.475, cuff); part(g, 0.08, 0.04, 0.1, 0, 0, -0.54, skin);
-    for (let k = 0; k < 4; k++) part(g, 0.02, 0.026, k === 3 ? 0.065 : 0.08, -0.033 + k * 0.022, 0, -0.63, k % 2 ? '#e8b98d' : skin);
+    for (let k = 0; k < 4; k++) part(g, 0.02, 0.026, k === 3 ? 0.065 : 0.08, -0.033 + k * 0.022, 0, -0.63, k % 2 ? '#eec297' : skin);
     part(g, 0.03, 0.026, 0.07, -side * 0.065, 0, -0.55, skin, -side * 0.6);
     g.position.set(side * 0.27, -0.42, -0.22); g.rotation.set(0.2, -side * 0.16, 0); FP.cam.add(g); return g;
   };
@@ -1622,6 +1484,7 @@ function paintWall(tile, side, rec, board) { // paints the whole stretch of wall
 const paintLabel = col => { const p = PAINTS.find(q => q.col === col); return p ? p.name : 'tự chọn'; };
 function cyclePaint() { const s = state, i = PAINTS.findIndex(p => p.col === s.paintCol); s.paintCol = PAINTS[(i + 1) % PAINTS.length].col; }
 function pickWall(S, mx, my, h) { // the wall face under the pointer, nearest first: {i, side}
+  if (W3.ok) return W3.wallAt(mx, my);
   const inPoly = q => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > my) !== (q[j][1] > my) && mx < (q[j][0] - q[i][0]) * (my - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
   const sl = sideOf(...viewToGrid(0, 1, V.cam)), sr = sideOf(...viewToGrid(1, 0, V.cam));
   for (let d = 2 * N - 2; d >= 0; d--) for (let vx = Math.min(N - 1, d); vx >= Math.max(0, d - N + 1); vx--) {
@@ -1632,38 +1495,16 @@ function pickWall(S, mx, my, h) { // the wall face under the pointer, nearest fi
   }
   return null;
 }
-// the colour chooser: hues across, light to dark down, a row of greys, and "no paint"
-const PK = { cols: 14, cell: 20, gap: 2, pad: 12 }, hsl2hex = (h, sa, l) => {
+// the colours of the chooser (ui.js shows them): hues across, light to dark down, a row of greys, and "no paint"
+const PK = { cols: 14 }, hsl2hex = (h, sa, l) => {
   sa /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = sa * Math.min(l, 1 - l);
   const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))), x = v => Math.round(255 * v).toString(16).padStart(2, '0');
   return '#' + x(f(0)) + x(f(8)) + x(f(4));
 };
-PK.swatches = []; PK.w = PK.pad * 2 + PK.cols * (PK.cell + PK.gap) - PK.gap; PK.h = 40 + 6 * (PK.cell + PK.gap) + PK.pad;
+PK.swatches = [];
 [88, 76, 64, 52, 40].forEach((l, r) => { for (let c = 0; c < PK.cols; c++) PK.swatches.push({ col: hsl2hex(c * 360 / PK.cols, 55, l), c, r }); });
 for (let c = 0; c < 7; c++) PK.swatches.push({ col: hsl2hex(0, 0, 96 - c * 14), c, r: 5 });
 PK.swatches.push({ col: null, c: 13, r: 5 });
-const PK0 = { cell: PK.cell };
-function pkLayout() { PK.cell = TOUCH ? 34 : PK0.cell; PK.w = PK.pad * 2 + PK.cols * (PK.cell + PK.gap) - PK.gap; PK.h = 40 + 6 * (PK.cell + PK.gap) + PK.pad; PK.x = W - 16 - PK.w; PK.y = palTop() - PK.h - 14; }
-const pickerHit = (mx, my) => {
-  if (mx < PK.x || mx > PK.x + PK.w || my < PK.y || my > PK.y + PK.h) return undefined; // undefined: not on the chooser; null: "no paint"
-  for (const sw of PK.swatches) {
-    const x = PK.x + PK.pad + sw.c * (PK.cell + PK.gap), y = PK.y + 34 + sw.r * (PK.cell + PK.gap);
-    if (mx >= x && mx <= x + PK.cell && my >= y && my <= y + PK.cell) return sw.col;
-  }
-  return undefined;
-};
-function drawPicker(s) {
-  panel(PK.x, PK.y, PK.w, PK.h, 14);
-  text('Màu sơn', PK.x + PK.pad, PK.y + 18, 16, COL.ink, 'left', '700');
-  text(paintLabel(s.paintCol), PK.x + PK.w - PK.pad - 30, PK.y + 18, 14, COL.soft, 'right');
-  ctx.fillStyle = s.paintCol || '#ffffff'; rr(PK.x + PK.w - PK.pad - 22, PK.y + 8, 22, 20, 5); ctx.fill(); ctx.strokeStyle = '#3d4047'; ctx.lineWidth = 2; ctx.stroke();
-  for (const sw of PK.swatches) {
-    const x = PK.x + PK.pad + sw.c * (PK.cell + PK.gap), y = PK.y + 34 + sw.r * (PK.cell + PK.gap), sel = sw.col === s.paintCol;
-    rr(x, y, PK.cell, PK.cell, 4); ctx.fillStyle = sw.col || '#ffffff'; ctx.fill();
-    ctx.strokeStyle = sel ? '#3d4047' : 'rgba(60,45,35,0.25)'; ctx.lineWidth = sel ? 3 : 1; ctx.stroke();
-    if (sw.col === null) { ctx.strokeStyle = COL.red; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 4, y + PK.cell - 4); ctx.lineTo(x + PK.cell - 4, y + 4); ctx.stroke(); }
-  }
-}
 function tourUse() { // E: switch the lamp, lie on the bed, sit on the sofa, or paint the wall you look at; or get up again
   const s = state, t = s.tour, S = t.lv ? s.b2 : s.b;
   if (t.rest) { t.x = t.rest.from.x; t.z = t.rest.from.z; t.rest = null; t.reach = 1; sfx.place(); return; }
@@ -1736,6 +1577,7 @@ function tourUpdate(dt) {
   if (t.dist > 0.7) { t.dist = 0; tone(150, 0.05, 'triangle', 0.07); }
 }
 function drawTour(s) {
+  if (FP.w !== W) { FP.w = W; const q = CHEAP ? 0.5 : 1; FP.r.setSize(Math.round(W * q), Math.round(H * q), false); FP.cam.aspect = W / H; FP.cam.updateProjectionMatrix(); } // the window changed shape
   const t = s.tour, c = FP.cam, bob = t.moving ? Math.sin(t.phase * 5.2) : 0, rest = !!t.rest;
   c.position.set(t.x, t.y + t.eye + (t.jy || 0) + bob * 0.025, t.z); c.rotation.set(t.pitch, t.yaw, bob * 0.004); FP.sky.position.copy(c.position);
   const sw = t.moving ? Math.sin(t.phase * 5.2) * 0.012 : Math.sin(s.t * 1.4) * 0.003; // the hands swing as you walk and breathe when still
@@ -1800,6 +1642,7 @@ function drawTour(s) {
 
 // ---- Saving: the game keeps itself in this browser, one slot per mode, plus the best stars of each order ------
 const SAVE_V = 1, SAVE_KEY = { orders: 'nhaxinh.save.orders', free: 'nhaxinh.save.free', guest: 'nhaxinh.save.guest' }, BEST_KEY = 'nhaxinh.best';
+const STYLE_KEY = 'nhaxinh.style'; // the roof and trim the player likes: 'modern' or 'japan'
 const SAVE_ON = params.get('manual') !== '1'; // a check that drives the game never touches the player's saves
 let saveOk = SAVE_ON, saveAge = 0, saveSig = ''; // saveOk: the last write went through; saveAge: seconds of play since it
 function store(key, val) { // reads (one argument) or writes; a browser that blocks storage only costs the save, never the game
@@ -1810,6 +1653,8 @@ function store(key, val) { // reads (one argument) or writes; a browser that blo
   } catch (e) { if (val !== undefined) saveOk = false; }
   return null;
 }
+let roofStyle = store(STYLE_KEY) === 'japan' ? 'japan' : 'modern';
+function setStyle(v) { roofStyle = v; store(STYLE_KEY, v); }
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const cleanStars = a => ORDERS.map((_, i) => Array.isArray(a) && isInt(a[i], 0, 3) ? a[i] : 0);
 function packBoard(S) { return { ground: S.ground.join(''), struct: S.struct, obj: S.obj.map((o, i) => o && { i, ...o }).filter(Boolean), paint: S.paint }; }
@@ -1894,34 +1739,28 @@ function resume(mode) { // back to the saved game, paused so that the clock wait
 }
 function goTitle() { saveNow(); endTour(); reset(); } // the house stays in its slot
 const saveLine = R => R.mode === 'free' ? 'Nhà xây tự do' : R.run ? `Khách thứ ${R.run.n + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao` : R.done ? `Đã xong ${ORDERS.length} đơn · ${R.score} sao` : `Đơn ${R.order + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao`;
-function titleBoxes() { // what a mouse can click on the title: { x, y, w, h, k: the key it presses, l: big line, sub }
-  const s = state;
-  if (s.ask) return [['KeyC', 'Chơi tiếp bản cũ', 'C'], ['KeyN', 'Chơi mới', 'N'], ['Escape', 'Quay lại', 'Esc']].map(([k, l, sub], i) => ({ k, l, sub, x: W / 2 - 330 + i * 225, y: 372, w: 210, h: 66 }));
-  const L = [['orders', 'KeyC', 'C: Chơi tiếp'], ['free', 'KeyV', 'V: Chơi tiếp xây tự do'], ['guest', 'KeyJ', 'J: Chơi tiếp khách lạ']].filter(([m]) => s.saves[m]), w = 400;
-  return L.map(([m, k, l], i) => ({ k, l, sub: (m !== 'free' && !s.saves[m].done ? s.saves[m].name + ' · ' : '') + saveLine(s.saves[m]), x: W / 2 - (L.length * (w + 20) - 20) / 2 + i * (w + 20), y: 478, w, h: 66 }));
-}
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 
 // ---- Game state ---------------------------------------------------------------------------
-const mouse = { x: 0, y: 0, down: false, moved: false, rotate: 0, clicked: false, lastDown: -9 };
+const mouse = { x: 0, y: 0, px: 0, py: 0, down: false, moved: false, rotate: 0, clicked: false, seen: false, lastDown: -9 };
 let scene, state;
 function startOrder(i) {
   const s = state; s.order = i; s.b = newBoard(0); s.b2 = newBoard(1); s.lvl = 0; GUEST.job = s.run ? guestJob(s.run.seed, s.run.n) : null;
   for (const k in PRICE) delete PRICE[k]; if (i === GUEST_I) Object.assign(PRICE, GUEST.job.price);
   s.multi = s.mode === 'free' || jobAt(i).levels === 2; s.wish = null; s.budget = baseBudget(s); s.timeLeft = timeAt(i);
   s.undo = []; s.stroke = null; s.preview = false; s.lift = 0; s.pt = 0; s.review = null; s.ck = null; s.cursor = { x: (N >> 1) - 1, y: (N >> 1) - 1 }; s.panX = 0; s.panY = 0;
-  s.msg = ''; s.msgT = 0; s.walk = null; s.prevDown = false; scene = 'play';
+  s.msg = ''; s.msgT = 0; s.walk = null; s.sel = null; s.drag = null; s.spin = 0; s.prevDown = false; scene = 'play';
   if (i === GUEST_I) { toast(`Khách thứ ${s.run.n + 1}: ${GUEST.job.twist}`); s.msgT = 4; }
 }
 function reset(mode = 'orders') {
   seed = Number(params.get('seed')) || (SAVE_ON ? Date.now() >>> 0 : CONFIG.seed); // a player gets a new draw each game, a check the same one
-  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false, live: false, run: mode === 'guest' ? { seed: Math.floor(rng() * 0x100000000), n: 0, stars: 0 } : null, bestRun: readRun(), night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free'), guest: readSave('guest') }, best: readBest() }; // live: a game is being played, so it is saved
+  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, live: false, sel: null, drag: null, view: null, spin: 0, tab: 0, reqOpen: null, how: false, palAll: false, run: mode === 'guest' ? { seed: Math.floor(rng() * 0x100000000), n: 0, stars: 0 } : null, bestRun: readRun(), night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free'), guest: readSave('guest') }, best: readBest() }; // live: a game is being played, so it is saved
   startOrder(0); scene = 'title';
 }
 function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
 const spentAll = s => spent(s.b) + spent(s.b2);
-function afford(delta) { return state.mode === 'free' || spentAll(state) + delta <= state.budget; }
+function afford(delta) { return state.moving || state.mode === 'free' || spentAll(state) + delta <= state.budget; }
 function placeAt(x, y) {
   const s = state, S = curB(s), lv = s.lvl, i = y * N + x, tool = s.tool, ch = s.stroke.changes;
   const setAt = (layer, idx, val) => { ch.push({ layer, i: idx, prev: S[layer][idx], next: val, lv }); S[layer][idx] = val; S.rev++; };
@@ -1942,7 +1781,7 @@ function placeAt(x, y) {
     if (S.obj[i]) removePiece(i); else if (S.struct[i]) setCell('struct', ''); else if (S.ground[i]) setCell('ground', 0); else return;
     sfx.undo(); return;
   }
-  const layer = PIECE[tool].layer;
+  if (!PIECE[tool]) return; const layer = PIECE[tool].layer;
   if (layer === 'ground') {
     if (S.ground[i]) return; const why = upperRule([i]); if (why) return deny(why);
     if (!afford(unit('floor'))) return deny('Không đủ ngân sách');
@@ -1981,6 +1820,57 @@ function undo() {
     B.rev++;
   }
   sfx.undo();
+}
+// ---- Furniture that already stands: tap it to choose it, then drag, turn or put it away ------------------
+const spin2 = r => (r + 4) & 3;
+function pieceUnder() { // the first tile of the piece under the pointer, or -1
+  const S = curB(state); if (W3.ok) return W3.pieceAt(mouse.px, mouse.py);
+  const i = state.cursor.y * N + state.cursor.x, ob = S.obj[i]; return !ob ? -1 : ob.head === undefined ? i : ob.head;
+}
+function movePiece(a, x, y, r, rec) { // the piece whose first tile is a, to (x, y) with turn r: its new first tile, or -1 where it does not fit
+  const s = state, S = curB(s), pc = S.obj[a], st = footStep(pc.t, r), i = y * N + x, to = st ? [i, (y + st[1]) * N + x + st[0]] : [i];
+  if (x < 0 || y < 0 || x >= N || y >= N || (st && (x + st[0] >= N || y + st[1] >= N))) return -1;
+  const mine = k => k === a || k === pc.tail; if (to.some(k => S.struct[k] || (S.obj[k] && !mine(k)))) return -1;
+  const keep = { tool: s.tool, rot: s.rot, stroke: s.stroke, msg: s.msg, msgT: s.msgT }, ch = [];
+  for (const k of [a, pc.tail]) if (k !== undefined) { ch.push({ layer: 'obj', i: k, prev: S.obj[k], next: null, lv: s.lvl }); S.obj[k] = null; S.rev++; }
+  Object.assign(s, { tool: pc.t, rot: r, moving: true, stroke: { changes: ch, last: -1, denied: false, once: true } }); placeAt(x, y); const ok = !!S.obj[i];
+  if (ok && pc.on !== undefined) S.obj[i].on = pc.on; // a lamp that was off stays off
+  if (!ok) for (const c of ch.reverse()) { S.obj[c.i] = c.prev; S.rev++; } else rec.push(...ch);
+  Object.assign(s, { tool: keep.tool, rot: keep.rot, stroke: keep.stroke, moving: false }); return ok ? i : -1;
+}
+function turnPiece(d) { // the chosen piece, a quarter turn; when there is no room, half a turn; a long piece may swing round either of its ends
+  const s = state, S = curB(s), a = s.sel, pc = S.obj[a], x = a % N, y = (a / N) | 0, o = footStep(pc.t, pc.r), rec = [];
+  for (const q of [d, 2 * d, 3 * d]) {
+    const r = spin2(pc.r + q), n = footStep(pc.t, r), at = [[x, y]]; if (o && n && o[0] !== n[0]) at.push([x + o[0], y + o[1]], [x - n[0], y - n[1]], [x + o[0] - n[0], y + o[1] - n[1]]);
+    for (const [u, v] of at) { const k = movePiece(a, u, v, r, rec); if (k >= 0) { s.sel = k; s.undo.push(rec); s.msgT = 0; return; } }
+  }
+  toast('Không đủ chỗ để xoay'); sfx.err();
+}
+function stowPiece() { // off the lot; its price comes back
+  const s = state, a = s.sel, keep = s.tool; if (a === null) return;
+  s.tool = 'erase'; s.stroke = { changes: [], last: -1, denied: false, once: true }; placeAt(a % N, (a / N) | 0); s.undo.push(s.stroke.changes); s.stroke = null; s.tool = keep; s.sel = null;
+}
+function dragPiece(click) { // press on a piece to choose it, keep the button or finger down to carry it along; true while the pointer is busy with it
+  const s = state, S = curB(s), t = s.cursor;
+  if (s.sel !== null && !(S.obj[s.sel] && S.obj[s.sel].head === undefined)) { s.sel = null; s.drag = null; }
+  if (click && !s.stroke) {
+    const i = t.y * N + t.x, layer = PIECE[s.tool] && PIECE[s.tool].layer, a = s.tool === 'erase' || s.tool === 'paint' ? -1 : pieceUnder();
+    if (a >= 0 && !(layer === 'ground' && !S.ground[i]) && !(layer === 'struct' && !S.obj[i])) { s.sel = a; s.msgT = 0; s.drag = { dx: t.x - a % N, dy: t.y - ((a / N) | 0), rec: [], from: a, at: i }; s.view = null; sfx.tick(); if (!mouse.down) s.drag = null; return true; }
+    if (s.sel !== null) { s.sel = null; s.eaten = mouse.down; return true; } // a tap beside it only lets go of it
+  }
+  if (s.eaten) { s.eaten = mouse.down; return true; }
+  const g = s.drag; if (!g) return false;
+  if (mouse.down) {
+    const i = t.y * N + t.x; if (i === g.at) return true; g.at = i;
+    const x = t.x - g.dx, y = t.y - g.dy, a = s.sel; if (y * N + x === a) { g.bad = false; return true; }
+    const k = movePiece(a, x, y, S.obj[a].r, g.rec); g.bad = k < 0; if (k >= 0) s.sel = k; return true;
+  }
+  if (g.rec.length && s.sel !== g.from) s.undo.push(g.rec); s.drag = null; return true;
+}
+function dragView(click) { // with the hand, or in the finished view: the pointer slides the lot, or turns the house
+  const s = state; if (click && mouse.down) s.view = { x: mouse.x, y: mouse.y }; if (!mouse.down) { s.view = null; return; }
+  if (!s.view) return; const dx = mouse.x - s.view.x, dy = mouse.y - s.view.y; s.view = { x: mouse.x, y: mouse.y };
+  if (s.preview) s.spin = (s.spin || 0) - dx * 0.006; else { s.panX = clamp(s.panX + dx, -500, 500); s.panY = clamp(s.panY + dy, -400, 400); }
 }
 function passable(S, x, y) { // the visitor walks on lawn and floor, through doors, never through walls or furniture
   if (x < 0 || y < 0 || x >= N || y >= N) return false;
@@ -2056,61 +1946,37 @@ function submit(timeUp) {
   events.push({ type: 'submit', order: s.order, stars: g.stars });
 }
 function pickTile(mx, my) { // the tile under a point, on the floor being edited
+  if (W3.ok) return W3.tileAt(mx, my);
   const k = V.z, dz = state && state.lvl ? tune.wall_h_full : 0, a = (mx - V.ox) / (TW / 2 * k), b = (my + dz * k - V.oy) / (TH / 2 * k);
   const vx = Math.floor((a + b) / 2), vy = Math.floor((b - a) / 2);
   if (vx < 0 || vy < 0 || vx >= N || vy >= N) return null;
   const [x, y] = fromView(vx, vy, V.cam); return { x, y };
 }
-const PAL = { x0: 26, y: 626, w: 84, h: 84, gap: 4 };
-const PER_PAGE = 7; // on a touch screen the bar shows seven pieces at a time, each big enough for a finger, and pages turn with the arrows
-const palTop = () => TOUCH ? H - 112 - 8 : PAL.y;
-function palLayout() { // the tiles on screen now: { t, x, y, w, h }
-  if (!TOUCH) return PAL_ITEMS.map((t, k) => ({ t, x: PAL.x0 + k * (PAL.w + PAL.gap), y: PAL.y, w: PAL.w, h: PAL.h }));
-  const pg = (state && state.palPage) | 0, w = 148, aw = 84, h = 112, y = H - h - 8, x0 = 24, L = [{ t: '<', x: x0, y, w: aw, h }];
-  PAL_ITEMS.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE).forEach((t, k) => L.push({ t, x: x0 + aw + 4 + k * (w + 4), y, w, h }));
-  L.push({ t: '>', x: x0 + aw + 4 + PER_PAGE * (w + 4), y, w: aw, h }); return L;
-}
-const lvlBox = l => TOUCH ? { x: W / 2 - 138 + l * 142, y: 80, w: 134, h: 54 } : { x: W / 2 - 100 + l * 104, y: 82, w: 96, h: 30 }; // the Tầng 1 / Tầng 2 buttons
-const lvlHit = (mx, my) => { for (let l = 0; l < 2; l++) { const b = lvlBox(l); if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return l; } return -1; };
-const palHit = (mx, my) => { for (const b of palLayout()) if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return b.t; return null; };
-function moreBox() { // the list of other furniture, over the last tile of the bar
-  const per = TOUCH ? 6 : 5, cw = TOUCH ? 124 : 96, ch = TOUCH ? 132 : 104, w = per * cw + 16, h = Math.ceil(EXTRAS.length / per) * ch + 16, last = palLayout().filter(b => b.t === 'more')[0];
-  const x = Math.min(W - 16 - w, (last ? last.x + last.w : W - 26) - w); return { x, y: palTop() - h - 10, w, h, per, cw, ch };
-}
-const extraHit = (mx, my) => { const M = moreBox(); for (let k = 0; k < EXTRAS.length; k++) { const x = M.x + 8 + (k % M.per) * M.cw, y = M.y + 8 + Math.floor(k / M.per) * M.ch; if (mx >= x && mx <= x + M.cw - 4 && my >= y && my <= y + M.ch - 4) return k; } return -1; };
-function mousePos(e) { const r = canvas.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; }
+const onUI = el => !!el && (tcRoot.contains(el) || UI.root.contains(el)); // a button or a card, not the map
+function mousePos(e) { mouse.ui = onUI(e.target); const r = canvas.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; }
 addEventListener('pointermove', e => {
   mousePos(e); mouse.moved = true;
   if (scene === 'play' && state.tour && (document.pointerLockElement === canvas || mouse.down)) { // look around: locked pointer, or a drag
     state.tour.yaw -= (e.movementX || 0) * 0.004; state.tour.pitch = clamp(state.tour.pitch - (e.movementY || 0) * 0.004, -1.2, 1.2);
   }
 });
-function pressAt(e, drag) { // a press or a tap: the palette and the colour chooser first, then the map
-  mousePos(e);
-  if (scene === 'play' && !state.walk && !state.tour) {
-    if (state.multi) { const l = lvlHit(mouse.x, mouse.y); if (l >= 0) { state.lvl = l; state.hover = null; return; } }
-    if (state.moreOpen) { const e = extraHit(mouse.x, mouse.y); if (e >= 0) { state.tool = EXTRAS[e]; state.extra = EXTRAS[e]; state.moreOpen = false; return; } }
-    const it = palHit(mouse.x, mouse.y);
-    if (it) { if (it === '<' || it === '>') { state.palPage ^= 1; state.moreOpen = false; } else if (it === 'more') state.moreOpen = !state.moreOpen; else { state.tool = it; state.moreOpen = false; } return; }
-    state.moreOpen = false;
-    if (state.tool === 'paint') { const c = pickerHit(mouse.x, mouse.y); if (c !== undefined) { state.paintCol = c; return; } }
-  }
-  if (drag) mouse.down = true;
+function pressAt(e, drag) { // a press or a tap on the map
+  mousePos(e); if (drag) mouse.down = true; mouse.px = mouse.x; mouse.py = mouse.y;
   mouse.moved = true; mouse.clicked = true;
 }
 addEventListener('pointerdown', e => {
   if (e.button !== 0) return; mousePos(e);
   if (scene === 'play' && state.tour) { try { canvas.requestPointerLock(); } catch (err) { /* a drag still looks around */ } }
-  mouse.lastDown = clock.now(); pressAt(e, true);
+  mouse.lastDown = clock.now(); mouse.seen = true; pressAt(e, true);
 });
-addEventListener('click', e => { if (clock.now() - mouse.lastDown < 0.6) return; pressAt(e, false); }); // a bare click (no press seen) counts as a tap
+addEventListener('click', e => { if (mouse.seen || clock.now() - mouse.lastDown < 0.6) { mouse.seen = false; return; } pressAt(e, false); }); // a bare click (no press seen) counts as a tap
 addEventListener('pointerup', () => { mouse.down = false; });
 addEventListener('contextmenu', e => { e.preventDefault(); if (lastType === 'touch') return; mouse.rotate = e.shiftKey ? -1 : 1; }); // right click turns one way, with Shift the other
-canvas.addEventListener('wheel', e => { e.preventDefault(); if (scene === 'play') state.zoomT = clamp(state.zoomT - Math.sign(e.deltaY) * 0.1, 0.45, 1.6); }, { passive: false });
+addEventListener('wheel', e => { if (onUI(e.target)) return; e.preventDefault(); if (scene === 'play') state.zoomT = clamp(state.zoomT - Math.sign(e.deltaY) * 0.1, 0.45, 1.6); }, { passive: false });
 
 // ---- Touch: buttons over the canvas press the keys the game already knows; fingers look, pinch and place ----
 const tcRoot = document.createElement('div'); tcRoot.id = 'tc'; document.body.appendChild(tcRoot);
-const tcRot = document.createElement('div'); tcRot.id = 'rot'; tcRot.textContent = 'Xoay ngang điện thoại để chơi Nhà Xinh'; document.body.appendChild(tcRot);
+const tcRot = document.createElement('div'); tcRot.id = 'rot'; tcRot.innerHTML = '<b>Xoay ngang điện thoại</b>để xây nhà rộng rãi hơn'; document.body.appendChild(tcRot);
 window.__tcPlace = () => { // the buttons are laid out as if the canvas were 390 px tall, then scaled with it, so they keep their place beside the bar and the panels
   const r = canvas.getBoundingClientRect(), k = Math.max(0.5, r.height / 390);
   Object.assign(tcRoot.style, { left: r.left + 'px', top: r.top + 'px', width: r.width / k + 'px', height: '390px', transform: `scale(${k})`, transformOrigin: '0 0' });
@@ -2128,21 +1994,6 @@ function tcAdd(o) { // o: c contexts, l label (text or function), k key, pos css
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   tcBtns.push({ ...o, el, on: false, t: null });
 }
-const col = (x, i) => `left:${x}px;top:calc(22% + ${i * 59}px)`;
-// the title
-[['Nhận đơn 1', 'Enter'], ['Đơn 2', 'Digit2'], ['Đơn 3', 'Digit3'], ['Đơn 4', 'Digit4'], ['Xây tự do', 'KeyF'], ['Khách lạ', 'KeyK']].forEach(([l, k], i) =>
-  tcAdd({ c: 'title', l, k, cls: 'wide', pos: `left:calc(50% - 340px + ${i * 114}px);width:110px;padding:0 4px;bottom:10px` }));
-tcAdd({ c: 'title', l: 'Toàn màn hình', cls: 'wide', pos: 'right:10px;top:10px;height:48px;font-size:14px', fn: () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* no lock */ } }).catch(() => {}); } catch (e) { /* no fullscreen here */ } },
-  show: () => !!document.documentElement.requestFullscreen });
-const tcSaved = () => ['orders', 'free', 'guest'].filter(m => state.saves[m]);
-[['orders', 'KeyC'], ['free', 'KeyV'], ['guest', 'KeyJ']].forEach(([m, k]) => tcAdd({ c: 'title', k, cls: 'wide act', l: () => 'Chơi tiếp · ' + saveLine(state.saves[m]), pos: 'width:222px;padding:0 6px;font-size:15px;bottom:144px',
-  left: () => { const L = tcSaved(); return `calc(50% + ${L.indexOf(m) * 230 - L.length * 115 + 4}px)`; }, show: () => !!state.saves[m] }));
-[['Chơi tiếp bản cũ', 'KeyC'], ['Chơi mới', 'KeyN'], ['Quay lại', 'Escape']].forEach(([l, k], i) => tcAdd({ c: 'ask', l, k, cls: 'wide', pos: `left:calc(50% - 186px + ${i * 126}px);width:120px;height:58px;font-size:15px;top:190px` }));
-// building: view and undo on the left, the house on the second column
-[['Nhìn trái', 'KeyQ'], ['Nhìn phải', 'KeyE'], ['Xoay đồ', 'KeyR'], ['Hoàn tác', 'KeyZ']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(8, i) + ';width:80px' }));
-[['Bản vẽ', 'KeyB'], ['Xem nhà', 'KeyV'], ['Tham quan', 'KeyT'], ['Nộp nhà', 'Enter']].forEach(([l, k], i) => tcAdd({ c: 'build', l, k, pos: col(94, i) + ';width:80px', show: () => k === 'Enter' ? state.mode !== 'free' : k !== 'KeyB' || !state.run }));
-tcAdd({ c: 'build', l: 'Dừng', k: 'KeyP', pos: 'left:calc(70.5% - 30px);top:10px;width:60px;height:52px' });
-tcAdd({ c: 'build', l: 'Xây tay', k: 'KeyH', pos: col(180, 0) + ';width:80px' });
 // the tour: walking stick, then jump, use, carry, run and the way out
 tcAdd({ c: 'tour', l: 'Nhảy', k: 'Space', cls: 'big', pos: 'right:16px;bottom:18px' });
 tcAdd({ c: 'tour', l: 'Dùng', k: 'KeyE', cls: 'big', pos: 'right:104px;bottom:18px' });
@@ -2155,13 +2006,6 @@ tcAdd({ c: 'tour', l: 'Gỡ tường', k: 'KeyX', cls: 'big', pos: 'right:16px;b
 tcAdd({ c: 'tour', l: () => state.tour && state.tour.craft ? 'Loại ván' : 'Màu sơn', k: 'KeyC', pos: 'right:90px;top:10px;width:84px' });
 tcAdd({ c: 'tour', l: () => state.night ? 'Ban ngày' : 'Ban đêm', k: 'KeyL', pos: 'right:180px;top:66px;width:64px' });
 tcAdd({ c: 'tour', l: 'Dừng', k: 'KeyP', pos: 'right:180px;top:10px;width:64px' });
-// pause, review, results
-tcAdd({ c: 'pause', l: 'Tiếp tục', k: 'KeyP', cls: 'wide', pos: 'left:calc(50% - 262px);top:58%;width:160px' });
-tcAdd({ c: 'pause', l: 'Màn hình chính', k: 'KeyT', cls: 'wide', pos: 'left:calc(50% - 94px);top:58%;width:188px' });
-tcAdd({ c: 'pause', l: 'Bật / tắt tiếng', k: 'KeyM', cls: 'wide', pos: 'left:calc(50% + 104px);top:58%;width:160px' });
-tcAdd({ c: 'review', l: () => { const g = state.review; return nextLabel(g); }, k: 'Enter', cls: 'wide', pos: 'left:calc(50% - 110px);width:220px;bottom:8px', show: () => state.rt > 1.2 });
-tcAdd({ c: 'results', l: 'Chơi lại', k: 'Enter', cls: 'wide', pos: 'left:calc(50% - 190px);width:180px;bottom:30px' });
-tcAdd({ c: 'results', l: 'Màn hình chính', k: 'KeyT', cls: 'wide', pos: 'left:calc(50% + 10px);width:180px;bottom:30px' });
 // the walking stick
 const joy = document.createElement('div'); joy.className = 'joy'; joy.style.display = 'none'; joy.innerHTML = '<i></i>'; tcRoot.appendChild(joy);
 const knob = joy.firstChild; let joyId = null;
@@ -2217,7 +2061,7 @@ function touchSync() { // which buttons are on screen for what the game is showi
   if (c !== 'tour' && tcRun) { tcRun = false; down.delete('ShiftLeft'); } // running ends with the tour
   tcRot.style.display = innerHeight > innerWidth ? 'flex' : 'none';
 }
-function tcSet(on) { TOUCH = on; document.body.classList.toggle('touch', on); pkLayout(); window.__tcPlace(); if (on) touchSync(); }
+function tcSet(on) { TOUCH = on; document.body.classList.toggle('touch', on); window.__tcPlace(); if (on) touchSync(); }
 addEventListener('resize', () => { if (TOUCH) touchSync(); });
 tcSet(TOUCH);
 
@@ -2228,7 +2072,7 @@ addEventListener('pointerdown', e => {
   lastType = e.pointerType === 'touch' ? 'touch' : 'mouse';
   if (e.pointerType !== 'touch') return;
   if (!TOUCH) tcSet(true);
-  if (tcRoot.contains(e.target)) return;
+  if (onUI(e.target)) return;
   e.stopPropagation(); startAudio();
   if (scene !== 'play') return;
   tps.set(e.pointerId, { x: e.clientX, y: e.clientY, dead: false });
@@ -2237,7 +2081,7 @@ addEventListener('pointerdown', e => {
   pend = { id: e.pointerId, x: e.clientX, y: e.clientY, t: clock.now() }; mouse.lastDown = clock.now();
 }, true);
 addEventListener('pointermove', e => {
-  if (e.pointerType !== 'touch' || tcRoot.contains(e.target)) return;
+  if (e.pointerType !== 'touch' || onUI(e.target)) return;
   e.stopPropagation();
   const p = tps.get(e.pointerId); if (!p || scene !== 'play') return;
   const s = state, dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
@@ -2254,7 +2098,7 @@ addEventListener('pointermove', e => {
   if (mouse.down) { mousePos(e); mouse.moved = true; }
 }, true);
 function touchEnd(e) {
-  if (e.pointerType !== 'touch' || tcRoot.contains(e.target)) return;
+  if (e.pointerType !== 'touch' || onUI(e.target)) return;
   e.stopPropagation();
   const p = tps.get(e.pointerId); tps.delete(e.pointerId);
   if (scene !== 'play' || !p) return;
@@ -2263,7 +2107,7 @@ function touchEnd(e) {
   if (!tps.size) mouse.down = false;
 }
 addEventListener('pointerup', touchEnd, true); addEventListener('pointercancel', touchEnd, true);
-addEventListener('click', e => { if (lastType === 'touch') e.stopPropagation(); }, true); // the tap was handled on release
+addEventListener('click', e => { if (lastType === 'touch' && !onUI(e.target)) e.stopPropagation(); }, true); // the tap was handled on release
 
 const nextLabel = g => state.run ? (g.stars >= 1 ? 'Đón khách tiếp theo' : 'Xem kết quả') : g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Nhận đơn tiếp theo' : 'Xem kết quả') : 'Làm lại đơn này';
 // ---- HUD -----------------------------------------------------------------------------------
@@ -2271,100 +2115,15 @@ function toastBox(msg, y) { // a short notice that is as wide as its words
   ctx.font = `700 17px ${FONT}`; const w = Math.min(W - 40, ctx.measureText(msg).width + 44);
   panel(W / 2 - w / 2, y, w, 40, 20); text(msg, W / 2, y + 20, 17, COL.red, 'center', '700');
 }
-function wishCard(s, y) { // the client's call, under the list of requests
-  const w = s.wish, x = W - 296, open = w.st === 'open', ok = wishPaid(s), hurry = open && w.left < 15;
-  if (w.st === 'late') { panel(x, y, 280, 36); text('Khách nhờ thêm: đã lỡ', x + 16, y + 18, 15, COL.soft, 'left', '600'); return; }
-  const lines = open ? wrap(WISH_SAY[w.t], 180, 14) : [], h = open ? 66 + Math.max(2, lines.length) * 18 : 56;
-  panel(x, y, 280, h); ctx.strokeStyle = ok ? COL.green : hurry ? COL.red : COL.gold; ctx.lineWidth = 3; rr(x, y, 280, h, 14); ctx.stroke();
-  drawIcon(w.t, x + 42, y + h / 2);
-  text(open ? 'Khách gọi điện!' : 'Quà của khách', x + 84, y + 20, 16, COL.ink, 'left', '700');
-  if (!open) { text(ok ? 'Thưởng +' + money(wishPay(w.t)) : 'Đặt lại món này để giữ quà', x + 84, y + 40, 14, ok ? COL.green : COL.red, 'left', '700'); return; }
-  text(clockText(w.left), x + 266, y + 20, 18, hurry ? COL.red : COL.ink, 'right', '700');
-  lines.forEach((l, i) => text(l, x + 84, y + 42 + i * 18, 14, COL.soft, 'left'));
-  text('Kịp giờ: +' + money(wishPay(w.t)), x + 84, y + h - 16, 15, COL.green, 'left', '700');
-}
-const priceCol = t => (PRICE[t] || 1) > 1 ? COL.red : (PRICE[t] || 1) < 1 ? COL.green : COL.soft; // dearer or cheaper than usual
-function hud() {
-  const s = state, free = s.mode === 'free';
-  panel(16, 12, 300, 122);
-  if (free) {
-    text('Xây tự do', 30, 34, 20, COL.ink, 'left', '700');
-    wrap(tk('Không giới hạn ngân sách và thời gian. Bấm V hoặc Enter để xem nhà hoàn thành.'), 272, 16).forEach((l, i) => text(l, 30, 62 + i * 21, 16, COL.soft, 'left'));
-  } else {
-    const o = jobAt(s.order);
-    text(s.run ? `Khách ${s.run.n + 1} · ${o.name}` : `Đơn ${s.order + 1}/${ORDERS.length} · ${o.name}`, 30, 34, 18, COL.ink, 'left', '700');
-    wrap(tk('"' + o.say + '"'), 272, 15).slice(0, 4).forEach((l, i) => text(l, 30, 60 + i * 20, 15, COL.soft, 'left'));
-  }
-  if (!free) {
-    const left = s.budget - spentAll(s), lowB = left < s.budget * 0.1, lowT = s.timeLeft < tune.low_time;
-    panel(W / 2 - 176, 12, 168, 62); text('Ngân sách', W / 2 - 92, 30, 15, COL.soft); text(money(left), W / 2 - 92, 56, 28, lowB ? COL.red : COL.ink, 'center', '700');
-    panel(W / 2 + 8, 12, 168, 62); text('Thời gian', W / 2 + 92, 30, 15, COL.soft); text(clockText(s.timeLeft), W / 2 + 92, 56, 28, lowT ? COL.red : COL.ink, 'center', '700');
-    const L = s.ck || [];
-    panel(W - 296, 12, 280, 54 + L.length * 26);
-    text('Khách yêu cầu', W - 280, 34, 17, COL.ink, 'left', '700');
-    L.forEach((l, i) => {
-      const y = 66 + i * 26;
-      ctx.strokeStyle = l.ok ? COL.green : COL.soft; ctx.lineWidth = 2; rr(W - 280, y - 9, 18, 18, 4); if (l.ok) { ctx.fillStyle = COL.green; ctx.fill(); } ctx.stroke();
-      if (l.ok) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(W - 276, y); ctx.lineTo(W - 272, y + 4); ctx.lineTo(W - 265, y - 4); ctx.stroke(); }
-      text(l.label, W - 252, y, 16, l.ok ? COL.ink : COL.soft, 'left');
-      text(reqText(l), W - 30, y, 16, l.ok ? COL.green : COL.soft, 'right', '700');
-    });
-    if (s.wish) wishCard(s, 12 + 54 + L.length * 26 + 10);
-  } else {
-    panel(W / 2 - 100, 12, 200, 44); text('Chế độ tự do', W / 2, 34, 18, COL.ink, 'center', '700');
-  }
-  if (s.multi) { // which floor you are building
-    [0, 1].forEach(l => {
-      const b = lvlBox(l); rr(b.x, b.y, b.w, b.h, b.h / 2); ctx.fillStyle = s.lvl === l ? '#fff4d6' : COL.panel; ctx.fill();
-      if (s.lvl === l) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; ctx.stroke(); }
-      text('Tầng ' + (l + 1), b.x + b.w / 2, b.y + b.h / 2, TOUCH ? 24 : 16, COL.ink, 'center', '700');
-    });
-    if (!TOUCH) text('Tab', W / 2 + 118, 97, 13, COL.soft, 'left', '700');
-  }
-  if (s.walk) { // a visitor is inside: the palette gives way to a short guide
-    panel(W / 2 - 340, 636, 680, 68, 18);
-    text('Bạn đang đi trong nhà', W / 2, 660, 21, COL.ink, 'center', '700');
-    text('Mũi tên hoặc click để đi · T hoặc V để ra ngoài · đồng hồ đang dừng', W / 2, 686, 16, COL.soft);
-    if (s.msgT > 0) toastBox(s.msg, 586);
-    return;
-  }
-  // the palette
-  const asked = s.wish && s.wish.st === 'open' ? s.wish.t : null;
-  const big = TOUCH ? 1.5 : 1; // on a touch screen the pictures and words in the bar are drawn bigger
-  const icon = (t, cx, cy) => { if (big === 1) { drawIcon(t, cx, cy); return; } ctx.save(); ctx.translate(cx, cy); ctx.scale(big, big); drawIcon(t, 0, 0); ctx.restore(); };
-  palLayout().forEach(b => {
-    const t = b.t, x = b.x, y = b.y, isMore = t === 'more', arrow = t === '<' || t === '>', sel = arrow ? false : isMore ? EXTRAS.includes(s.tool) || s.moreOpen : s.tool === t;
-    ctx.save(); ctx.shadowColor = 'rgba(70,45,60,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
-    rr(x, y, b.w, b.h, 14); ctx.fillStyle = sel ? '#fff4d6' : COL.panel; ctx.fill(); ctx.restore();
-    if (sel) { rr(x, y, b.w, b.h, 14); ctx.strokeStyle = COL.gold; ctx.lineWidth = 4; ctx.stroke(); }
-    if (arrow) { // a chevron, and which page this is
-      const dir = t === '<' ? -1 : 1, cx = x + b.w / 2, cy = y + b.h / 2 - 10; ctx.strokeStyle = COL.ink; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - dir * 9, cy - 18); ctx.lineTo(cx + dir * 9, cy); ctx.lineTo(cx - dir * 9, cy + 18); ctx.stroke(); ctx.lineCap = 'butt';
-      text(`${(s.palPage | 0) + 1}/${Math.ceil(PAL_ITEMS.length / PER_PAGE)}`, cx, y + b.h - 22, 20, COL.soft, 'center', '700'); return;
-    }
-    icon(t, x + b.w / 2, y + (TOUCH ? 40 : 28));
-    if (isMore && asked) star(x + b.w - 14, y + 14, 9, true); // what the client asks for is in here
-    text(isMore ? 'Đồ khác' : t === 'erase' ? 'Xoá' : PIECE[t].name, x + b.w / 2, y + (TOUCH ? 90 : 62), TOUCH ? 22 : 15, COL.ink, 'center', '600');
-    if (!isMore) { if (!TOUCH) text(KEYOF[t], x + 12, y + 14, 13, COL.soft, 'left', '700'); if (t !== 'erase') text(money(unit(t)), x + b.w - 8, y + (TOUCH ? 18 : 14), TOUCH ? 18 : 13, priceCol(t), 'right', '600'); }
-  });
-  if (s.moreOpen) {
-    const M = moreBox(); panel(M.x, M.y, M.w, M.h, 14);
-    EXTRAS.forEach((t, k) => {
-      const x = M.x + 8 + (k % M.per) * M.cw, y = M.y + 8 + Math.floor(k / M.per) * M.ch, w = M.cw - 4, h = M.ch - 4; rr(x, y, w, h, 10); ctx.fillStyle = s.tool === t ? '#fff4d6' : 'rgba(240,230,215,0.8)'; ctx.fill();
-      if (s.tool === t) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; ctx.stroke(); }
-      icon(t, x + w / 2, y + (TOUCH ? 42 : 32)); text(PIECE[t].name, x + w / 2, y + (TOUCH ? 92 : 70), TOUCH ? 21 : 15, COL.ink, 'center', '600'); text(money(unit(t)), x + w / 2, y + (TOUCH ? 118 : 89), TOUCH ? 19 : 14, priceCol(t), 'center', '600');
-      if (t === asked) star(x + w - 14, y + 14, 10, true);
-    });
-  }
-  if (s.tool === 'paint') drawPicker(s);
-  if (s.msgT > 0) toastBox(s.msg, TOUCH ? 520 : 566);
-  if (!(TOUCH && (s.moreOpen || s.tool === 'paint'))) text(TOUCH ? 'Hai ngón: kéo để dịch khung, chụm để phóng to' : 'Q / E xoay · WASD dịch khung · R xoay đồ dưới con trỏ (Shift+R ngược) · Z hoàn tác · B bản vẽ · G sơn · V xem nhà · T tham quan · H xây tay (thử) · Enter nộp', W / 2, TOUCH ? 580 : 614, TOUCH ? 20 : 15, 'rgba(60,45,50,0.8)');
-}
-
 // ---- Scenes ------------------------------------------------------------------------------
 const MOVES = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 function moveCursor(dx, dy) {
   const s = state, [vx, vy] = toView(s.cursor.x, s.cursor.y, s.cam);
   const [x, y] = fromView(clamp(vx + dx, 0, N - 1), clamp(vy + dy, 0, N - 1), s.cam); s.cursor = { x, y };
+}
+function house3(b, b2, o) { // the house in 3D under the page; false where the browser has no WebGL, and the flat diorama is drawn instead
+  if (!W3.ok) return false; const light = o.light || 'day'; canvas.style.visibility = 'hidden'; if (document.body.dataset.sky !== light) document.body.dataset.sky = light;
+  W3.show({ b, b2, lvl: 0, cam: 0, zoom: 1, panX: 0, panY: 0, cy: H / 2, W, H, fitW: W, fitH: H, lift: 1, full: true, style: roofStyle, light, glowT: 0, glowDelay: tune.glow_delay, analyze, step: (t, r) => footStep(t, r) || [0, 0], ...o }); return true;
 }
 const scenes = {
   figures: {
@@ -2389,7 +2148,6 @@ const scenes = {
     update(dt) {
       state.t += dt;
       const s = state;
-      if (mouse.clicked) { const b = titleBoxes().find(b => mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h); if (b) hit.add(b.k); }
       if (s.ask) {
         if (pressed('KeyC')) resume(s.ask.mode); else if (pressed('KeyN')) newGame(s.ask.mode, s.ask.order); else if (pressed('Escape')) s.ask = null;
         return;
@@ -2403,34 +2161,8 @@ const scenes = {
       else for (const [k, i] of [['Digit2', 1], ['Digit3', 2], ['Digit4', 3]]) if (pressed(k)) { askNew('orders', i); break; }
     },
     draw() {
-      drawBackground(); V = { ox: W / 2, oy: 190, z: 0.95 * 10 / N, cam: 0 };
-      drawWorld(DEMO, { lift: 1, glowT: state.t - 0.5 });
-      ctx.fillStyle = 'rgba(255,248,238,0.55)'; ctx.fillRect(0, 0, W, 150);
-      text(TITLE, W / 2, 60, 76, COL.ink, 'center', '800');
-      text('Dựng nhà hiện đại cho khách, trước khi hết giờ và hết tiền', W / 2, 114, 22, COL.soft);
-      if (TOUCH) { panel(W / 2 - 340, 466, 680, 128); TOUCH_CONTROLS.forEach((c, i) => text(c, W / 2, 500 + i * 36, 23, COL.ink, 'center', '600')); }
-      else {
-        panel(W / 2 - 340, 556, 680, 150);
-        CONTROLS.forEach((c, i) => text(c, W / 2, 580 + i * 24, 17, COL.ink));
-        text('Enter: nhận đơn 1  ·  2, 3, 4: nhận thẳng đơn đó  ·  F: xây tự do  ·  K: khách lạ', W / 2, 700, 17, COL.ink, 'center', '700');
-      }
-      const s = state;
-      if (s.best.some(n => n)) { // the best stars this browser has seen for each order
-        const f = TOUCH ? 22 : 17, cw = TOUCH ? 160 : 130, x0 = W / 2 - cw * 2 + 40; panel(x0 - 100, 160, cw * 4 + 110, TOUCH ? 48 : 38);
-        const y = 160 + (TOUCH ? 24 : 19); text('Kỷ lục', x0 - 84, y, f, COL.ink, 'left', '700');
-        s.best.forEach((n, o) => { text(`Đơn ${o + 1}`, x0 + o * cw, y, f, COL.soft, 'left', '600'); for (let i = 0; i < 3; i++) star(x0 + o * cw + (TOUCH ? 78 : 62) + i * (TOUCH ? 24 : 20), y, TOUCH ? 10 : 8, i < n); });
-      }
-      if (s.bestRun.n) { const y = s.best.some(n => n) ? (TOUCH ? 214 : 204) : 160, h = TOUCH ? 48 : 38; panel(W / 2 - 230, y, 460, h); text(`Khách lạ: ${s.bestRun.n} khách liên tiếp · ${s.bestRun.stars} sao`, W / 2, y + h / 2, TOUCH ? 22 : 17, COL.ink, 'center', '700'); }
-      if (s.ask) {
-        ctx.fillStyle = 'rgba(40,30,40,0.5)'; ctx.fillRect(0, 0, W, H); panel(W / 2 - 380, 240, 760, 230);
-        text('Bạn đang có bản lưu', W / 2, 280, 32, COL.ink, 'center', '800');
-        text(saveLine(s.saves[s.ask.mode]) + '. Chơi mới sẽ xoá bản này' + (s.ask.mode !== 'free' ? ' (kỷ lục vẫn giữ).' : '.'), W / 2, 324, TOUCH ? 23 : 19, COL.soft);
-      }
-      if (!TOUCH) titleBoxes().forEach(b => {
-        ctx.save(); ctx.shadowColor = 'rgba(70,45,60,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3; rr(b.x, b.y, b.w, b.h, 14); ctx.fillStyle = '#fff4d6'; ctx.fill(); ctx.restore();
-        ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; rr(b.x, b.y, b.w, b.h, 14); ctx.stroke();
-        text(b.l, b.x + b.w / 2, b.y + 24, 20, COL.ink, 'center', '700'); text(b.sub, b.x + b.w / 2, b.y + 48, 14, COL.soft, 'center', '600');
-      });
+      if (house3(...SHOW, { light: 'dusk', fitW: W * 0.5, fitH: 520, panX: W * 0.22, cy: H * 0.52, glowT: state.t - 0.5 })) return;
+      drawBackground(); V = { ox: W * 0.7, oy: 190, z: 0.95 * 10 / N, cam: 0 }; drawWorld(DEMO, { lift: 1, glowT: state.t - 0.5 });
     },
   },
   play: {
@@ -2452,7 +2184,8 @@ const scenes = {
         s.nightK += clamp((s.night ? 1 : 0) - s.nightK, -dt / 1.2, dt / 1.2); // dusk and dawn take a moment
         s.t += dt; s.msgT = Math.max(0, s.msgT - dt); tourUpdate(dt); return;
       }
-      if (pressed('KeyP') || pressed('Escape')) { s.stroke = null; scene = 'pause'; return; }
+      if (pressed('Escape') && s.sel !== null) { s.sel = null; hit.delete('Escape'); }
+      if (pressed('KeyP') || pressed('Escape')) { s.stroke = null; s.drag = null; scene = 'pause'; return; }
       s.t += dt; s.msgT = Math.max(0, s.msgT - dt);
       const pan = 420 * dt; // WASD slides the view over the lot
       if (down.has('KeyA')) s.panX = clamp(s.panX + pan, -500, 500); if (down.has('KeyD')) s.panX = clamp(s.panX - pan, -500, 500);
@@ -2467,11 +2200,12 @@ const scenes = {
       if (pressed('KeyX')) s.tool = 'erase';
       if (pressed('KeyG')) s.tool = 'paint';
       if (pressed('KeyN')) s.tool = 'stairs';
-      if (pressed('Tab') && s.multi) { s.lvl ^= 1; s.hover = null; }
+      if (pressed('Tab') && s.multi) { s.lvl ^= 1; s.hover = null; s.sel = null; s.drag = null; }
       if (pressed('KeyB')) s.showPlan = !s.showPlan;
       if (pressed('KeyC')) cyclePaint();
       if (pressed('KeyR') || mouse.rotate) { // R turns the piece under the pointer on the spot, or the next one to place; Shift+R the other way
         const d = mouse.rotate ? mouse.rotate : (down.has('ShiftLeft') || down.has('ShiftRight')) ? -1 : 1; mouse.rotate = 0;
+        if (s.sel !== null && !s.drag) turnPiece(d); else {
         const cb = curB(s), ci = s.cursor.y * N + s.cursor.x, ob = cb.obj[ci];
         if (ob && !s.stroke && !s.preview && !s.walk) {
           const a = ob.head === undefined ? ci : ob.head, pc = cb.obj[a], nr = (pc.r + d + 4) & 3, keepTool = s.tool, keepRot = s.rot;
@@ -2480,11 +2214,13 @@ const scenes = {
           const ch = s.stroke.changes; s.stroke = null; s.tool = keepTool; s.rot = ch.length ? nr : keepRot;
           if (ch.length) s.undo.push(ch);
         } else s.rot = (s.rot + d + 4) & 3;
+        }
       }
-      if (pressed('KeyZ') && !s.stroke) undo();
+      if (pressed('KeyZ') && !s.stroke && !s.drag) { s.sel = null; undo(); }
+      if (pressed('Delete') && s.sel !== null) stowPiece();
       if (pressed('KeyT')) toggleWalk();
       if (pressed('KeyH')) startCraft();
-      if (pressed('KeyV') || (s.mode === 'free' && pressed('Enter'))) { s.walk = null; s.preview = !s.preview; }
+      if (pressed('KeyV') || (s.mode === 'free' && pressed('Enter'))) { s.walk = null; s.preview = !s.preview; s.sel = null; s.drag = null; s.spin = 0; }
       else if (pressed('Enter') && s.mode !== 'free') { submit(false); return; }
       const target = (s.preview || s.walk) ? 1 : 0;
       s.lift += (target - s.lift) * (1 - Math.exp(-dt * tune.lift_speed)); if (Math.abs(target - s.lift) < 0.002) s.lift = target;
@@ -2494,24 +2230,30 @@ const scenes = {
         if (pressed(k)) { s.hold[k] = 0; moveCursor(...MOVES[k]); }
         else if (down.has(k)) { s.hold[k] = (s.hold[k] || 0) + dt; if (s.hold[k] >= tune.hold_delay) { s.hold[k] -= tune.hold_rate; moveCursor(...MOVES[k]); } }
       }
-      if (mouse.moved) { const t = pickTile(mouse.x, mouse.y); if (t) s.cursor = t; mouse.moved = false; }
+      if (click) { const t = pickTile(mouse.px, mouse.py); if (t) s.cursor = t; } // the press counts where it landed, even if the pointer has moved on since
+      else if (mouse.moved) { const t = mouse.ui && !mouse.down ? null : pickTile(mouse.x, mouse.y); if (t) s.cursor = t; mouse.moved = false; }
       if (s.walk) walkUpdate(dt);
       s.hover = null;
       if (s.tool === 'paint' && !s.preview && !s.walk) { // the paint tool works on whole stretches of wall
-        const h = tune.wall_h_low + (tune.wall_h_full - tune.wall_h_low) * s.lift, onUI = mouse.y >= palTop() - 6 || pickerHit(mouse.x, mouse.y) !== undefined;
+        const h = tune.wall_h_low + (tune.wall_h_full - tune.wall_h_low) * s.lift, off = mouse.ui || (lastType === 'touch' && !click); // a finger that has left points at nothing
         const cb = curB(s); V.dz = s.lvl ? tune.wall_h_full : 0;
-        let tg = onUI ? null : pickWall(cb, mouse.x, mouse.y, h); V.dz = 0;
+        let tg = off ? null : pickWall(cb, click ? mouse.px : mouse.x, click ? mouse.py : mouse.y, h); V.dz = 0;
         if (!tg && pressed('Space') && cb.struct[s.cursor.y * N + s.cursor.x] === 'wall') tg = { i: s.cursor.y * N + s.cursor.x, side: sideOf(...viewToGrid(1, 0, s.cam)) };
         if (tg) {
           s.hover = { keys: wallRun(cb, tg.i, tg.side), col: s.paintCol };
           if (click || pressed('Space')) { const rec = []; if (paintWall(tg.i, tg.side, rec) && rec.length) s.undo.push(rec); }
         }
       }
-      const painting = (down.has('Space') || mouse.down || click) && !s.preview && !s.walk && s.tool !== 'paint';
+      const busy = !s.preview && !s.walk && dragPiece(click); if (busy) s.view = null; else if (s.preview || s.tool === 'hand') dragView(click);
+      if (click && s.tool === 'erase' && !s.preview && W3.ok) { const a = pieceUnder(); if (a >= 0) s.cursor = { x: a % N, y: (a / N) | 0 }; } // the piece you see, not the tile behind it
+      const painting = !busy && (down.has('Space') || pressed('Space') || mouse.down || click) && !s.preview && !s.walk && s.tool !== 'paint' && s.tool !== 'hand';
       if (painting) {
         if (!s.stroke) s.stroke = { changes: [], last: -1, denied: false, once: false };
         const i = s.cursor.y * N + s.cursor.x;
-        if (i !== s.stroke.last && (PAINT.has(s.tool) || !s.stroke.once)) { s.stroke.last = i; s.stroke.once = true; placeAt(s.cursor.x, s.cursor.y); }
+        if (i !== s.stroke.last && (PAINT.has(s.tool) || !s.stroke.once)) {
+          const l = s.stroke.last, x0 = l < 0 ? s.cursor.x : l % N, y0 = l < 0 ? s.cursor.y : (l / N) | 0, n = Math.max(Math.abs(s.cursor.x - x0), Math.abs(s.cursor.y - y0), 1); s.stroke.last = i; s.stroke.once = true;
+          for (let k = l < 0 ? n : 1; k <= n; k++) placeAt(Math.round(x0 + (s.cursor.x - x0) * k / n), Math.round(y0 + (s.cursor.y - y0) * k / n)); // a quick finger skips tiles: fill them in
+        }
       } else if (s.stroke) { if (s.stroke.changes.length) s.undo.push(s.stroke.changes); s.stroke = null; }
       if (s.mode !== 'free') {
         const ck = checklist(s.b, s.b2, s.order);
@@ -2525,14 +2267,17 @@ const scenes = {
     draw() {
       const s = state; V = viewFor(s);
       if (s.tour) { drawTour(s); return; }
-      drawBackground();
       const t = s.cursor, tl = s.tool, cb = curB(s), isObj = PIECE[tl] && PIECE[tl].layer === 'obj', st = isObj ? footStep(tl, s.rot) : null;
       const blocked = isObj && (cb.struct[t.y * N + t.x] || (st && (t.x + st[0] >= N || t.y + st[1] >= N || cb.struct[(t.y + st[1]) * N + t.x + st[0]])));
-      const bad = tl !== 'erase' && (!!blocked || (s.mode !== 'free' && !afford(unit(tl))));
+      const bad = tl !== 'erase' && tl !== 'hand' && (!!blocked || (s.mode !== 'free' && !afford(unit(tl))));
       const planL = s.mode !== 'free' && s.showPlan && !s.preview && !s.walk ? PLANS[s.order] : null;
       const upperShown = s.multi && hasUpper(s.b2) && (s.lvl === 1 || s.preview || s.walk);
       const edit = { cursor: s.preview || s.tool === 'paint' ? null : { x: t.x, y: t.y, bad: bad && !s.walk },
-        ghost: s.preview || s.walk || s.tool === 'erase' || s.tool === 'paint' ? null : { type: s.tool, x: t.x, y: t.y, rot: s.rot, bad }, hover: s.hover };
+        ghost: s.preview || s.walk || !PIECE[tl] || tl === 'paint' ? null : { type: s.tool, layer: PIECE[tl].layer, x: t.x, y: t.y, rot: s.rot, bad }, hover: s.hover };
+      const idle = s.sel !== null || s.drag || tl === 'hand' || (mouse.ui && !mouse.down) || (lastType === 'touch' && !mouse.down); // nothing hangs under the pointer
+      if (house3(s.b, s.b2, { full: s.preview, lift: s.preview ? s.lift : 1, light: s.preview ? 'dusk' : 'day', lvl: s.lvl, cam: s.cam, spin: s.preview ? s.spin : 0, zoom: s.preview ? s.zoom / tune.zoom : s.zoom, fitW: W * 0.62, fitH: 470, panX: s.panX, panY: s.panY, cy: s.preview ? 350 : 335,
+        plan: planL, glowT: s.pt - 0.3, cursor: idle ? null : edit.cursor, ghost: idle ? null : edit.ghost, hover: s.hover, sel: s.sel === null ? null : [s.sel, !!(s.drag && s.drag.bad)] })) return;
+      drawBackground();
       if (s.lvl === 0) {
         drawWorld(s.b, { lift: s.lift, glowT: s.pt - 0.3, ...edit, plan: planL && planL[0], walker: s.walk, noRoof: !!s.walk,
           hLift: s.walk ? -0.6 : (upperShown ? Math.max(s.lift, s.lvl === 1 ? 1 : s.lift) : undefined), above: upperShown ? s.b2 : null });
@@ -2541,7 +2286,6 @@ const scenes = {
         drawWorld(s.b, { lift: 0, hLift: 1, noRoof: true, above: s.b2 });
         drawWorld(s.b2, { lift: s.lift, glowT: s.pt - 0.3, ...edit, plan: planL && planL[1] });
       }
-      hud();
     },
   },
   pause: {
@@ -2549,12 +2293,7 @@ const scenes = {
       if (pressed('KeyP') || pressed('Escape')) scene = 'play';
       if (pressed('KeyT')) goTitle();
     },
-    draw() {
-      scenes.play.draw(); ctx.fillStyle = 'rgba(40,30,40,0.5)'; ctx.fillRect(0, 0, W, H);
-      text('Tạm dừng', W / 2, H / 2 - 30, 54, '#fff', 'center', '800');
-      if (!TOUCH) text('P: tiếp tục  ·  T: về màn hình chính  ·  M: tắt tiếng', W / 2, H / 2 + 30, 22, '#fff');
-      text(saveOk ? 'Nhà của bạn đã được lưu trên máy này' : 'Trình duyệt đang chặn lưu game: tải lại trang sẽ mất nhà', W / 2, H / 2 + (TOUCH ? 16 : 66), TOUCH ? 22 : 18, '#fff4d6');
-    },
+    draw() { scenes.play.draw(); },
   },
   review: {
     update(dt) {
@@ -2569,52 +2308,15 @@ const scenes = {
       }
     },
     draw() {
-      const s = state, g = s.review, lift = clamp(s.rt / 1.2, 0, 1);
-      drawBackground();
-      text('Khách chấm điểm', W / 2, 38, 34, COL.ink, 'center', '800');
-      text(jobAt(g.order).name + (s.run ? ' · ' + GUEST.job.twist : '') + (g.timeUp ? ' · hết giờ' : ''), W / 2, 72, 19, COL.soft);
-      ctx.fillStyle = 'rgba(255,250,242,0.5)'; rr(30, 100, 360, 290, 16); ctx.fill(); rr(402, 100, 500, 400, 16); ctx.fill();
-      V = { ox: 210, oy: 190, z: 0.4 * 10 / N, cam: 0 }; drawWorld(newBoard(), { lift: 0 }); text('Trước', 210, 125, 20, COL.ink, 'center', '700');
-      V = { ox: 652, oy: 160, z: 0.62 * 10 / N, cam: s.cam }; drawHouse(g.board, { lift, glowT: s.rt - 1.2 }); text('Sau', 652, 125, 20, COL.ink, 'center', '700');
-      panel(924, 100, 330, 54 + (g.list.length + (g.wish ? 1 : 0)) * 28);
-      text('Yêu cầu của khách', 942, 124, 18, COL.ink, 'left', '700');
-      g.list.forEach((l, i) => {
-        const y = 158 + i * 28;
-        ctx.strokeStyle = l.ok ? COL.green : COL.red; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath();
-        if (l.ok) { ctx.moveTo(944, y); ctx.lineTo(949, y + 5); ctx.lineTo(958, y - 5); }
-        else { ctx.moveTo(945, y - 5); ctx.lineTo(955, y + 5); ctx.moveTo(955, y - 5); ctx.lineTo(945, y + 5); }
-        ctx.stroke(); ctx.lineCap = 'butt';
-        text(l.label, 968, y, 16, l.ok ? COL.green : COL.red, 'left', '600');
-        text(reqText(l), 1236, y, 16, l.ok ? COL.green : COL.red, 'right', '700');
-      });
-      if (g.wish) { const y = 158 + g.list.length * 28; star(951, y, 9, g.wish.ok); text('Nhờ thêm: ' + PIECE[g.wish.t].name, 968, y, 16, g.wish.ok ? COL.green : COL.soft, 'left', '600'); text(g.wish.ok ? '+' + money(wishPay(g.wish.t)) : 'bỏ qua', 1236, y, 16, g.wish.ok ? COL.green : COL.soft, 'right', '700'); }
-      const by = 520; for (let i = 0; i < 3; i++) star(W / 2 - 80 + i * 80, by, 32, i < s.shown);
-      const budgetLine = g.left >= 0 ? `Còn dư ${money(g.left)} trong ngân sách` : 'Vượt ngân sách';
-      const say = g.stars === 3 ? 'Tuyệt vời! Đúng ý em luôn, lại còn tiết kiệm.' : g.stars === 2 ? 'Nhà đẹp, đủ yêu cầu. Lần sau tiết kiệm hơn nhé.' :
-        g.stars === 1 ? 'Tạm được, nhưng còn thiếu vài thứ em cần.' : s.run ? 'Chưa được rồi, hẹn bạn dịp khác nhé.' : 'Chưa được rồi, làm lại giúp em nhé.';
-      if (s.rt > 1.6) { text(say, W / 2, 578, 21, COL.ink, 'center', '700'); text(budgetLine + (g.record ? ' · Kỷ lục mới của bạn!' : ''), W / 2, 606, 17, g.record ? COL.green : COL.soft); }
-      if (s.rt > 1.2 && !TOUCH) text('Enter: ' + nextLabel(g).toLowerCase(), W / 2, 660, 22, COL.ink, 'center', '700');
+      const s = state, g = s.review, lift = clamp(s.rt / 1.2, 0, 1), o = { lift: lift * lift * (3 - 2 * lift), glowT: s.rt - 1.2 };
+      if (house3(g.board.b0, g.board.b1, { ...o, light: 'dusk', cam: s.cam, fitW: W * 0.52, fitH: 500, panX: -W * 0.2, cy: H * 0.5 })) return;
+      drawBackground(); V = { ox: W * 0.32, oy: 160, z: 0.62 * 10 / N, cam: s.cam }; drawHouse(g.board, o);
     },
   },
   results: {
     update() { if (pressed('Enter')) newGame(state.run ? 'guest' : 'orders', state.run ? GUEST_I : 0); else if (pressed('KeyT')) goTitle(); },
     draw() {
-      const s = state; drawBackground();
-      text('Kết quả phiên làm việc', W / 2, 90, 44, COL.ink, 'center', '800');
-      if (s.run) {
-        panel(W / 2 - 300, 170, 600, 230); text(`${s.run.n} khách`, W / 2, 245, 72, COL.green, 'center', '800'); text(`hài lòng liên tiếp · ${s.run.stars} sao`, W / 2, 315, 26, COL.ink, 'center', '700');
-        const b = readRun(); text(b.n && b.n === s.run.n && b.stars === s.run.stars ? 'Đây là kỷ lục của bạn!' : b.n ? `Kỷ lục: ${b.n} khách · ${b.stars} sao` : 'Khách tiếp theo đang chờ bạn', W / 2, 362, 20, COL.soft, 'center', '600');
-        if (!TOUCH) text('Enter: chơi lại  ·  T: về màn hình chính', W / 2, 600, 22, COL.ink, 'center', '700'); return;
-      }
-      for (let o = 0; o < ORDERS.length; o++) {
-        const x = 175 + o * 310, got = s.stars[o] || 0; panel(x - 145, 160, 290, 200);
-        text(`Đơn ${o + 1}`, x, 190, 22, COL.ink, 'center', '700'); text(ORDERS[o].name, x, 218, 16, COL.soft);
-        for (let i = 0; i < 3; i++) star(x - 60 + i * 60, 285, 24, i < got);
-      }
-      const done = s.score >= tune.stars_goal;
-      text(`${s.score} / ${ORDERS.length * 3} sao`, W / 2, 440, 56, done ? COL.green : COL.ink, 'center', '800');
-      text(done ? 'Bạn là kiến trúc sư được khách tin cậy!' : `Cần ${tune.stars_goal} sao để hoàn thành phiên. Thử lại để lấy thêm sao.`, W / 2, 500, 22, COL.ink);
-      if (!TOUCH) text('Enter: chơi lại  ·  T: về màn hình chính', W / 2, 600, 22, COL.ink, 'center', '700');
+      if (!house3(...SHOW, { light: 'night', fitW: W, fitH: 560, glowT: 9 })) drawBackground();
     },
   },
 };
@@ -2634,7 +2336,7 @@ function tick() {
   ALPHA = acc / STEP;
   drawFrame();
 }
-function drawFrame() { scenes[scene].draw(); if (TOUCH) touchSync(); }
+function drawFrame() { canvas.style.visibility = ''; scenes[scene].draw(); UI.sync(); if (TOUCH) touchSync(); }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
@@ -2651,6 +2353,7 @@ window.game = {
   },
 };
 
+if (params.get('flat') !== '1') W3.init(document.getElementById('w3'), { N, WALL: WALL_H, STOREY: FLOOR_H, cheap: CHEAP }); // ?flat=1 shows the game as a browser without WebGL does
 reset();
 scene = params.get('scene') || 'title';
 last = clock.now();

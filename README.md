@@ -8,11 +8,17 @@ Mở `index.html` bằng trình duyệt (Chrome, Edge, Firefox). Không cần c�
 
 Nếu bật GitHub Pages cho repo này (Settings, Pages, nhánh `main`, thư mục gốc) thì chơi được qua link công khai.
 
+## Hình ảnh
+
+Căn nhà, đồ đạc và khu vườn là hình 3D mềm, vẽ ngay trên trình duyệt (`world3d.js`). Có hai kiểu nhà, **Hiện đại** và **Mái Nhật**, đổi ở màn hình chính hoặc trong lúc xem nhà; game nhớ kiểu đã chọn. Lúc đang xoay hoặc kéo, game vẽ nhanh ở độ nét thấp hơn; khi khung hình đứng yên, bóng đổ mềm dần hiện ra. Các nút và bảng nằm trong `ui.js` và `ui.css`. Trình duyệt không có WebGL thì game tự dùng hình phẳng (thử bằng `?flat=1`).
+
+**Đồ đã đặt:** chạm hoặc nhấp vào món đồ để chọn, giữ và kéo để dời đi chỗ khác, hoặc bấm Xoay, Cất đi. Dời đồ không tốn tiền, Z hoàn tác cả lần dời. Nút bàn tay để kéo khung nhìn mà không đặt gì.
+
 ## Điều khiển
 
 Xem `BRIEF.md` (mục Controls). Tóm tắt: chuột hoặc phím mũi tên để đặt đồ, Q/E xoay góc nhìn, R xoay đồ, Z hoàn tác, Tab đổi tầng, Enter nộp nhà, T vào tham quan (WASD đi, chuột nhìn, E dùng, F cầm, L ngày/đêm).
 
-**Khách gọi điện:** mỗi đơn, khi xây được khoảng nửa bản vẽ (hoặc đã qua 40% thời gian), khách gọi nhờ thêm một món (tủ áo, kệ sách, tủ lạnh hoặc tivi) trong 50 giây. Đặt món đó trong phòng kín kịp giờ thì được cộng ngân sách bằng giá món đồ thêm 200. Bỏ qua thì không mất gì; gỡ món đó ra thì mất phần thưởng. Trong mục "Đồ khác", món khách nhờ có ngôi sao.
+**Khách gọi điện:** mỗi đơn, khi xây được khoảng nửa bản vẽ (hoặc đã qua 40% thời gian), khách gọi nhờ thêm một món (tủ áo, kệ sách, tủ lạnh hoặc tivi) trong 50 giây. Đặt món đó trong phòng kín kịp giờ thì được cộng ngân sách bằng giá món đồ thêm 200. Bỏ qua thì không mất gì; gỡ món đó ra thì mất phần thưởng. Món khách nhờ có chấm cam trong khay đồ; chạm vào thẻ khách gọi để chọn ngay món đó.
 
 **Khách lạ (phím K):** chuỗi khách ngẫu nhiên không có điểm dừng, không có bản vẽ nên tự thiết kế. Mỗi khách có yêu cầu riêng và một tình huống: gỗ khan hiếm, chợ đồ cũ giảm giá, khách vội, nhà nhỏ, hoặc mê màu sắc. Càng về sau càng nhiều yêu cầu và ngân sách sát hơn. Khách chấm 0 sao thì hết lượt; game giữ kỷ lục số khách liên tiếp. Bấm J để chơi tiếp lượt đang dở.
 
@@ -30,4 +36,4 @@ Giá đồ, ngân sách, thời gian và các thông số khác nằm trong `con
 
 ## Thư viện
 
-`vendor/three.js` là three.js 0.186.1 (MIT), xem `assets/provenance.yaml`.
+`vendor/three.js` là three.js 0.186.1 (MIT). Phông chữ Nunito (OFL) nằm trong `assets/font/`. Xem `assets/provenance.yaml`.
