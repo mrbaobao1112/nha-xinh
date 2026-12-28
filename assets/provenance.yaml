@@ -184,3 +184,8 @@
   tool: "every 3D shape (house, roofs, furniture, garden) is built by this code; no model files"
   date: 2026-12-28
   ships: true
+- path: craft.js
+  origin: ai
+  tool: "the lumber pile, crate, hammer, beacon and hands-on building are built by this code; no model files"
+  date: 2026-12-28
+  ships: true

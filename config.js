@@ -37,15 +37,18 @@ window.CONFIG = {
   budget1: { value: 5000, min: 1000, max: 12000, step: 100 },
   budget2: { value: 4300, min: 1000, max: 12000, step: 100 },
   budget3: { value: 4700, min: 1000, max: 12000, step: 100 },
-  time1:   { value: 240, min: 30, max: 900, step: 10 },
-  time2:   { value: 240, min: 30, max: 900, step: 10 },
-  time3:   { value: 270, min: 30, max: 900, step: 10 },
+  time1:   { value: 300, min: 30, max: 900, step: 10 },
+  time2:   { value: 330, min: 30, max: 900, step: 10 },
+  time3:   { value: 370, min: 30, max: 900, step: 10 },
   budget4: { value: 8700, min: 1000, max: 20000, step: 100 },
-  time4:   { value: 420, min: 30, max: 1200, step: 10 },
+  time4:   { value: 480, min: 30, max: 1200, step: 10 },
+
+  // Building by hand
+  carry: { value: 10, min: 2, max: 24, step: 1 }, // boards or floor tiles one trip brings
 
   // The client's call: one extra wish in each order
   wish_at:    { value: 50,  min: 10, max: 100, step: 5 },   // percent of the drawing built when the client calls
-  wish_time:  { value: 50,  min: 10, max: 180, step: 5 },   // seconds to do it
+  wish_time:  { value: 70,  min: 10, max: 180, step: 5 },   // seconds to do it
   wish_bonus: { value: 200, min: 0,  max: 1000, step: 10 }, // coins on top of the price of the piece
 
   // Passing clients (the endless mode)

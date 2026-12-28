@@ -237,6 +237,8 @@ const fl = (a, b) => { const X = x + a, Y = y + b, k = Y * N + X; return X >= 0 
       if (ry !== null) s.at(sup(0.7, 12, 8), C.slate2, x, py, z, 0, ry, tilt, [tilt ? 0.44 : 0.32, 0.17, 0.2]); }
   }
 
+  const ROOFER = { modern: (s, L, ...a) => flatRoof(s, ...a), japan: hipRoof }; // one builder for each style in ROOFS (craft.js)
+
   // ---- Renderer --------------------------------------------------------------------------------
   // While something moves, one quick picture a frame; when the view rests, soft light gathers over about a second and fades in.
   const R = { ok: false }; let wallG, wallKey = '', ren, cv, scene, over, cam, sun, sky, pts, M, small, MAX, HOLD = 10, stillG, houseG, roofG, pieceG, planG, gard, grassI, leafG;
@@ -324,7 +326,7 @@ const fl = (a, b) => { const X = x + a, Y = y + b, k = Y * N + X; return X >= 0 
         if (g >= 0) { const { k, p } = gone.splice(g, 1)[0]; pool.delete(k); pool.set(key, p); pops = pops.filter(q => q.o !== p); p.scale.setScalar(1); let a = p.rotation.y; while (a - ry > Math.PI) a -= TAU; while (ry - a > Math.PI) a += TAU; pops.push({ o: p, t: performance.now(), from: [p.position.x, p.position.z, a], to: [x, z, ry] }); continue; }
         const p = piece(ob.t, ob.on); p.position.set(x, y0 + (ob.t === 'stairs' ? 0 : BASE), z); p.rotation.y = ry; pieceG.add(p); pool.set(key, p); if (anim) pops.push({ o: p, t: performance.now() });
       }
-      if (full && !same) { const { set, up } = roofTiles(S, an, lv === 0 && two ? b2 : null); if (set.size) { const s = new Shape(), y = y0 + WALL; if (style === 'japan') { const L = []; hipRoof(s, L, set, up, y); roofG.add(tiles(L, M.tile)); } else flatRoof(s, set, up, y); roofG.add(mesh(s.geo(), M.plain, true)); } }
+      if (full && !same) { const { set, up } = roofTiles(S, an, lv === 0 && two ? b2 : null); if (set.size) { const s = new Shape(), y = y0 + WALL, L = []; ROOFER[style](s, L, set, up, y); if (L.length) roofG.add(tiles(L, M.tile)); roofG.add(mesh(s.geo(), M.plain, true)); } }
       if (full && !lv && !same) { const s = path(S, an); if (!s.empty) wallG.add(mesh(s.geo(), M.plain, true)); }
       if (v.plan && v.plan[lv] && lv === lvl && !full) drawing(v.plan[lv], S, y0, style);
     });
@@ -445,12 +447,12 @@ const fl = (a, b) => { const X = x + a, Y = y + b, k = Y * N + X; return X >= 0 
   // ---- For the first-person tour, which has its own scene and lights: everything in plain, cheap materials ------
   const leafGeos = {}, tourRoof = {};
   const TOUR = {
-    pill: () => rbox(1, 1, 1, 0.34),
+    pill: (r = 0.34) => rbox(1, 1, 1, r), board: (w, h, d, r) => rbox(w, h, d, r),
     leaf(t, i) { const k = t + i; if (!leafGeos[k]) { const s = new Shape(); LEAF[t][i].build(s); leafGeos[k] = s.geo(); } return leafGeos[k]; },
     roof(S, an, above, y, style, soft, tile) { // kept until its shape changes: the tour rebuilds the house for every lamp
       const { set, up } = roofTiles(S, an, above); for (const i of [...set]) if (!S.lv && S.obj[i] && S.obj[i].t === 'stairs') set.delete(i); if (!set.size) return null;
       const key = [style, y, [...set].join(), [...up].join()].join('/'), at = S.lv || 0; if (tourRoof[at] && tourRoof[at].key === key) return tourRoof[at].g;
-      const s = new Shape(), L = [], g = new T.Group(); if (style === 'japan') { hipRoof(s, L, set, up, y); g.add(tiles(L, tile)); } else flatRoof(s, set, up, y); g.add(new T.Mesh(s.geo(), soft)); tourRoof[at] = { key, g }; return g;
+      const s = new Shape(), L = [], g = new T.Group(); ROOFER[style](s, L, set, up, y); if (L.length) g.add(tiles(L, tile)); g.add(new T.Mesh(s.geo(), soft)); tourRoof[at] = { key, g }; return g;
     },
     yard(soft, leaf) { const g = new T.Group(), lg = leafG || new T.IcosahedronGeometry(1, 0); if (!leafG) lg.setAttribute('normal', lg.attributes.position.clone()); for (const p of garden()) g.add(new T.Mesh(p.o.geo(), soft), copies(lg, p.L, leaf)); return g; },
     path(S, an, soft) { const s = path(S, an); return s.empty ? null : new T.Mesh(s.geo(), soft); },
