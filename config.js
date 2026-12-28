@@ -4,7 +4,7 @@
 // Every tuning value lives here, each with value, min, max and step. The game reads them live
 // through tune.<name> (index.html); the tweak panel, an add-on, writes them back here.
 window.CONFIG = {
-  seed: 1, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address)
+  seed: 1, // every gameplay random call reads rng(), seeded from ?seed= in the address; a check (?manual=1) uses this one, a player gets a new seed each game
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
 
   // Prices of one piece (coins)
@@ -42,6 +42,15 @@ window.CONFIG = {
   time3:   { value: 270, min: 30, max: 900, step: 10 },
   budget4: { value: 8700, min: 1000, max: 20000, step: 100 },
   time4:   { value: 420, min: 30, max: 1200, step: 10 },
+
+  // The client's call: one extra wish in each order
+  wish_at:    { value: 50,  min: 10, max: 100, step: 5 },   // percent of the drawing built when the client calls
+  wish_time:  { value: 50,  min: 10, max: 180, step: 5 },   // seconds to do it
+  wish_bonus: { value: 200, min: 0,  max: 1000, step: 10 }, // coins on top of the price of the piece
+
+  // Passing clients (the endless mode)
+  guest_slack: { value: 1.35, min: 1.1, max: 2, step: 0.05 }, // budget over the cost of a plain house that would do; shrinks 0.02 per client, down to 1.15
+  guest_time:  { value: 1,    min: 0.4, max: 3, step: 0.05 }, // stretches or shortens their clock
 
   // What counts as a room, and how the client grades
   room_min_tiles:    { value: 6,    min: 2,   max: 20, step: 1 },     // enclosed tiles a room needs at least
