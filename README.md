@@ -10,7 +10,11 @@ Nếu bật GitHub Pages cho repo này (Settings, Pages, nhánh `main`, thư m�
 
 ## Điều khiển
 
-Xem `BRIEF.md` (mục Controls). Tóm tắt: chuột hoặc phím mũi tên để đặt đồ, Q/E xoay góc nhìn, R xoay đồ, Z hoàn tác, Tab đổi tầng, Enter nộp nhà, T vào tham quan (WASD đi, chuột nhìn, E dùng, F cầm).
+Xem `BRIEF.md` (mục Controls). Tóm tắt: chuột hoặc phím mũi tên để đặt đồ, Q/E xoay góc nhìn, R xoay đồ, Z hoàn tác, Tab đổi tầng, Enter nộp nhà, T vào tham quan (WASD đi, chuột nhìn, E dùng, F cầm, L ngày/đêm).
+
+**Khách gọi điện:** mỗi đơn, khi xây được khoảng nửa bản vẽ (hoặc đã qua 40% thời gian), khách gọi nhờ thêm một món (tủ áo, kệ sách, tủ lạnh hoặc tivi) trong 50 giây. Đặt món đó trong phòng kín kịp giờ thì được cộng ngân sách bằng giá món đồ thêm 200. Bỏ qua thì không mất gì; gỡ món đó ra thì mất phần thưởng. Trong mục "Đồ khác", món khách nhờ có ngôi sao.
+
+**Ban đêm:** khi tham quan, bấm L (điện thoại: nút Ban đêm) để đổi ngày và đêm.
 
 **Lưu game:** game tự lưu nhà đang xây, thời gian còn lại, số sao và kỷ lục sao từng đơn trong trình duyệt của máy đang chơi. Mở lại game rồi bấm C (đơn hàng) hoặc V (xây tự do) để chơi tiếp. Đổi máy, đổi trình duyệt hoặc xóa dữ liệu trình duyệt thì không còn bản lưu. Thêm `?manual=1` thì game không đọc và không ghi bản lưu.
 

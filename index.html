@@ -140,6 +140,7 @@ const sfx = {
   err() { tone(150, 0.16, 'sawtooth', 0.12); },
   undo() { tone(300, 0.08, 'triangle', 0.2); tone(240, 0.08, 'triangle', 0.15, 0.05); },
   tick() { tone(740, 0.08, 'sine', 0.22); tone(988, 0.14, 'sine', 0.2, 0.07); },
+  ring() { [0, 0.12, 0.24, 0.55, 0.67, 0.79].forEach((at, i) => tone(i % 2 ? 1175 : 988, 0.11, 'sine', 0.2, at)); },
   star(i) { tone(560 + i * 170, 0.3, 'triangle', 0.3); },
   done() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'sine', 0.22, i * 0.1)); },
 };
@@ -569,6 +570,35 @@ function makeDemo() { // the house on the title screen, in the middle of the lot
   S.rev = 1; return S;
 }
 const DEMO = makeDemo();
+// ---- The client's call: once in each order, part way through, the client asks for one more thing against a short clock.
+// Doing it in time pays the piece back and more, for as long as that piece stays in the house. Letting it go costs nothing.
+const WISH_SAY = { tv: 'Tối cả nhà em hay xem bóng đá, thêm giúp em cái tivi nhé!', wardrobe: 'Quần áo nhà em nhiều lắm, cho em xin cái tủ áo nhé!',
+  bookshelf: 'Em mới khuân về một thùng sách, có kệ sách thì hay quá!', fridge: 'Chết, em quên chỗ để đồ ăn! Thêm giúp em cái tủ lạnh nhé!' };
+const WISHES = [['tv', 'wardrobe', 'bookshelf'], ['wardrobe', 'bookshelf', 'fridge'], ['wardrobe', 'bookshelf', 'fridge'], ['tv', 'wardrobe', 'bookshelf', 'fridge']]; // per order: only what fits beside the drawing's own furniture
+const wishPay = t => unit(t) + tune.wish_bonus;
+const wishHave = (s, t) => analyze(s.b)[t] + analyze(s.b2)[t] > 0; // standing in a real room, on either floor
+const wishPaid = s => !!s.wish && s.wish.st === 'done' && wishHave(s, s.wish.t);
+const baseBudget = s => tune['budget' + (s.order + 1)];
+function wishBudget(s) { s.budget = baseBudget(s) + (wishPaid(s) ? wishPay(s.wish.t) : 0); }
+function wishUpdate(dt) { // runs with the order's clock while you build from above
+  const s = state, w = s.wish, total = tune['time' + (s.order + 1)];
+  if (!w) {
+    const plan = s.ck && s.ck.find(l => l.k === 'plan');
+    if (s.timeLeft <= tune.wish_time || !((plan && plan.have >= tune.wish_at) || s.timeLeft < total * 0.6)) return;
+    const pool = WISHES[s.order].filter(t => !wishHave(s, t) && afford(unit(t)));
+    if (!pool.length) return;
+    s.wish = { t: pool[Math.floor(rng() * pool.length)], left: tune.wish_time, st: 'open' };
+    sfx.ring(); toast('Khách gọi điện: nhờ thêm ' + PIECE[s.wish.t].name.toLowerCase()); s.msgT = 3; events.push({ type: 'wish', t: s.wish.t });
+  } else if (w.st === 'open') {
+    if (wishHave(s, w.t)) { w.st = 'done'; sfx.done(); toast('Khách mừng quá! Thưởng thêm ' + money(wishPay(w.t)) + ' vào ngân sách'); s.msgT = 3; }
+    else if ((w.left -= dt) <= 0) { w.left = 0; w.st = 'late'; toast('Khách: Thôi không sao, để khi khác em mua'); }
+  }
+  wishBudget(s);
+}
+function readWish(d, order) { // from a save; null for anything the game could not have written, and for saves from before the calls
+  if (!d || !WISHES[order].includes(d.t) || !['open', 'done', 'late'].includes(d.st) || !Number.isFinite(d.left)) return null;
+  return { t: d.t, st: d.st, left: clamp(d.left, 0, tune.wish_time) };
+}
 
 // ---- Drawing the diorama -----------------------------------------------------------------
 function drawBackground() {
@@ -748,7 +778,18 @@ function fpInit() { // made on the first tour; false when this browser has no We
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 12), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
     scene.add(sky);
-    scene.add(new THREE.HemisphereLight(0xfff0dc, 0x8a7a68, 2.2));
+    const nightTex = fpTex(2048, 1024, (g, w, h) => { // stars and a crescent moon, over the sunset when it is night
+      const gr = g.createLinearGradient(0, 0, 0, h / 2); gr.addColorStop(0, '#0b1030'); gr.addColorStop(0.6, '#1b2450'); gr.addColorStop(1, '#3a3f70');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647; // the same sky every time
+      for (let k = 0; k < 420; k++) { const z = rnd() < 0.15 ? 2 : 1; g.fillStyle = `rgba(255,250,230,${0.35 + rnd() * 0.65})`; g.fillRect(Math.floor(rnd() * w), Math.floor(80 + rnd() * 410), z, z); }
+      const mx = 1624, my = 324, halo = g.createRadialGradient(mx, my, 10, mx, my, 88); halo.addColorStop(0, 'rgba(255,240,200,0.4)'); halo.addColorStop(1, 'rgba(255,240,200,0)');
+      g.fillStyle = halo; g.fillRect(mx - 88, my - 88, 176, 176);
+      g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(mx, my, 24, 0.6, 0.6 + Math.PI); g.quadraticCurveTo(mx - 17, my + 25, mx + 24 * Math.cos(0.6), my + 24 * Math.sin(0.6)); g.fill();
+    });
+    const skyN = new THREE.Mesh(new THREE.SphereGeometry(88, 32, 16), new THREE.MeshBasicMaterial({ map: nightTex, side: THREE.BackSide, fog: false, transparent: true, opacity: 0, depthWrite: false }));
+    skyN.renderOrder = -1; skyN.visible = false; scene.add(skyN);
+    const hemi = new THREE.HemisphereLight(0xfff0dc, 0x8a7a68, 2.2); scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffd9a8, 1.8); sun.position.set(-5, 8, 8); scene.add(sun);
     const lawnTex = fpTex(64, 64, g => { g.fillStyle = '#9bb978'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#92b06f'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32); });
     lawnTex.wrapS = lawnTex.wrapT = THREE.RepeatWrapping; lawnTex.repeat.set(60, 60);
@@ -763,7 +804,7 @@ function fpInit() { // made on the first tour; false when this browser has no We
     });
     const world = new THREE.Group(); scene.add(world);
     Object.assign(FP, {
-      ok: true, r, scene, cam, sky, world, mats: {}, rects: [],
+      ok: true, r, scene, cam, sky, skyN, hemi, sun, world, mats: {}, rects: [],
       box: new THREE.BoxGeometry(1, 1, 1), plane: new THREE.PlaneGeometry(1, 1), cone: new THREE.ConeGeometry(0.09, 0.75, 5),
       cyl: new THREE.CylinderGeometry(1, 1, 1, 14), shade: new THREE.CylinderGeometry(0.15, 0.24, 0.3, 16, 1, true),
       floorMat: new THREE.MeshLambertMaterial({ map: floorTex }),
@@ -925,7 +966,7 @@ function fpMask(S, m) { // a board without the pieces still waiting to be built 
 function fpBuild(S0, S1) { // the house as 3D floors; also the boxes the visitor walks around, per floor
   const cm = state && state.craftMask; if (cm) { S0 = fpMask(S0, cm[0]); S1 = fpMask(S1, cm[1]); } // hands-on building: what is not built yet is left out
   const g = FP.world; while (g.children.length) g.remove(g.children[0]);
-  FP.doors = []; FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.openMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0;
+  FP.doors = []; FP.roomLights = []; FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.openMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0;
   const up = hasUpper(S1); FP.ground1 = up ? S1.ground : new Uint8Array(N * N);
   fpLevel(g, S0, 0, up ? S1 : null, S0);
   if (up) fpLevel(g, S1, 1, null, S0);
@@ -1057,7 +1098,7 @@ function fpLevel(g, S, lv, above, S0) { // one floor, standing lv storeys up
   fpRoof(g, roofTiles, yo + H + 0.12);
   for (const r of an.roomPts.slice(0, 3)) { // a ceiling light and a warm glow in each room
     const lamp = new THREE.Mesh(FP.cyl, fpMat("#fff6dc", { emissive: 0xffe9b0 })); lamp.scale.set(0.24, 0.03, 0.24); lamp.position.set(r.cx, yo + H - 0.015, r.cy); g.add(lamp);
-    const l = new THREE.PointLight(0xffe2b0, 2, 0, 2); l.position.set(r.cx, yo + 1.9, r.cy); g.add(l);
+    const l = new THREE.PointLight(0xffe2b0, 2, 0, 2); l.position.set(r.cx, yo + 1.9, r.cy); g.add(l); FP.roomLights.push(l);
   }
 }
 function fpAir(px, pz) { // thin air on the second floor: past its edge, where a hop can carry you down
@@ -1071,6 +1112,17 @@ function fpBlocked(px, pz, lv) { // does a visitor of radius RAD at (px, pz), on
     if ((px - cx) * (px - cx) + (pz - cz) * (pz - cz) < RAD * RAD) return true;
   }
   return false;
+}
+const NIGHT = {}; // colour pairs, day and night, made once
+function fpNight(k, inside) { // k: 0 the sunset, 1 deep night
+  const mixc = (c, name, day, night) => { const p = NIGHT[name] || (NIGHT[name] = [new THREE.Color(day), new THREE.Color(night)]); c.lerpColors(p[0], p[1], k); };
+  FP.skyN.visible = k > 0; FP.skyN.material.opacity = k; FP.skyN.position.copy(FP.cam.position);
+  mixc(FP.scene.fog.color, 'fog', 0xefc3a6, 0x2c3260);
+  mixc(FP.hemi.color, 'hemi', 0xfff0dc, 0x8fa0e0); mixc(FP.hemi.groundColor, 'ground', 0x8a7a68, 0x3a3f60); FP.hemi.intensity = 2.2 - 1.65 * k;
+  mixc(FP.sun.color, 'sun', 0xffd9a8, 0xa9bcff); FP.sun.intensity = 1.8 - 1.45 * k;
+  for (const l of FP.roomLights) l.intensity = 2 + 2.2 * k; // the room lights carry the house at night
+  mixc(FP.ceilMat.emissive, 'ceil', 0x6b6459, 0x2e2a26);
+  mixc(FP.glass.color, inside ? 'glassIn' : 'glassOut', 0xbfe3f5, inside ? 0x1a2348 : 0xffcf7a); // lit windows from the garden, dark ones from the room
 }
 function startTour(d) { // the visitor starts on the lawn outside the front door, facing it
   const s = state; FP.door = {}; fpBuild(s.b, s.b2);
@@ -1660,6 +1712,7 @@ function drawTour(s) {
   const cr = t.craft; if (FP.hammer) FP.hammer.visible = !!cr && !rest;
   if (cr && cr.swing > 0) { const q = 1 - cr.swing; FP.armL.rotation.x += q < 0.45 ? q / 0.45 * 0.9 : q < 0.6 ? 0.9 - (q - 0.45) / 0.15 * 1.15 : -0.25 * (1 - (q - 0.6) / 0.4); } // lift, slam, settle
   if (FP.tvOn) fpTvFrame(s.t);
+  const tile = Math.floor(t.z) * N + Math.floor(t.x); fpNight(s.nightK, !!analyze(t.lv ? s.b2 : s.b).encl[tile]);
   FP.r.render(FP.scene, c); ctx.drawImage(FP.r.domElement, 0, 0, W, H);
   ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2; ctx.beginPath();
   ctx.moveTo(W / 2 - 8, H / 2); ctx.lineTo(W / 2 + 8, H / 2); ctx.moveTo(W / 2, H / 2 - 8); ctx.lineTo(W / 2, H / 2 + 8); ctx.stroke();
@@ -1703,7 +1756,7 @@ function drawTour(s) {
   if (!(TOUCH && pkSig)) { // the picker covers this strip
   panel(W / 2 - (TOUCH ? 230 : 440), 640, TOUCH ? 460 : 880, 66, 18);
   text(cr ? 'Đang xây nhà bằng tay (bản thử)' : 'Bạn đang tham quan nhà', W / 2, 662, 21, COL.ink, 'center', '700');
-  text(cr && !TOUCH ? 'WASD đi · F lấy/đặt · E hoặc nhấp: gõ búa · X: gỡ · Space: nhảy · T/Esc ra' : TOUCH ? 'Cần bên trái để đi · kéo để nhìn quanh' : 'WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · T/Esc ra', W / 2, 688, 15, COL.soft);
+  text(cr && !TOUCH ? 'WASD đi · F lấy/đặt · E hoặc nhấp: gõ búa · X: gỡ · Space: nhảy · L: ngày/đêm · T/Esc ra' : TOUCH ? 'Cần bên trái để đi · kéo để nhìn quanh' : 'WASD đi · Shift chạy · Space nhảy · chuột nhìn · E dùng · F cầm/đặt · C đổi màu · L ngày/đêm · T/Esc ra', W / 2, 688, 15, COL.soft);
   }
 }
 
@@ -1755,10 +1808,12 @@ function saveNow() {
     }
     if (t) putBack(t, B0, B1);
     Object.assign(rec, { b: packBoard(B0), b2: packBoard(B1), timeLeft: s.timeLeft, lvl: s.lvl, cam: s.cam });
+    if (s.wish) rec.wish = s.wish;
   }
+  if (s.night) rec.night = true;
   store(SAVE_KEY[s.mode], rec); saveAge = 0; saveSig = saveMark();
 }
-const saveMark = () => [state.b.rev, state.b2.rev, state.order, state.lvl, state.cam].join();
+const saveMark = () => [state.b.rev, state.b2.rev, state.order, state.lvl, state.cam, state.night, state.wish && state.wish.st].join();
 function autoSave(was) { // after every step: at once when the scene changes, within a second of a change, every five while the clock runs
   if (!state.live) return;
   if (scene !== was) { saveNow(); return; }
@@ -1770,10 +1825,10 @@ function readSave(mode) { // the saved game, checked and ready to play; null whe
   const d = store(SAVE_KEY[mode]);
   try {
     if (!d || d.v !== SAVE_V || d.mode !== mode || !isInt(d.order, 0, ORDERS.length - 1)) return null;
-    const R = { mode, order: d.order, stars: cleanStars(d.stars), tries: isInt(d.tries, 0, 1e6) ? d.tries : 0, done: d.done === true };
+    const R = { mode, order: d.order, stars: cleanStars(d.stars), tries: isInt(d.tries, 0, 1e6) ? d.tries : 0, done: d.done === true, night: d.night === true };
     if (d.b) {
       if (!Number.isFinite(d.timeLeft)) return null;
-      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.timeLeft, 1, tune['time' + (d.order + 1)]), lvl: d.lvl === 1 && (mode === 'free' || ORDERS[d.order].levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0 });
+      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.timeLeft, 1, tune['time' + (d.order + 1)]), lvl: d.lvl === 1 && (mode === 'free' || ORDERS[d.order].levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0, wish: mode === 'orders' ? readWish(d.wish, d.order) : null });
     }
     R.score = R.stars.reduce((a, b) => a + b, 0);
     return R.score || (R.b && (hasUpper(R.b) || hasUpper(R.b2))) ? R : null; // an empty lot with no stars is nothing to come back to
@@ -1787,8 +1842,8 @@ function askNew(mode, i) { // a new game writes over the saved one of the same m
 }
 function resume(mode) { // back to the saved game, paused so that the clock waits for the player
   const R = readSave(mode); if (!R) { state.saves[mode] = null; return; }
-  reset(mode); const s = state; s.stars = R.stars; s.score = R.score; s.tries = R.tries; startOrder(R.order);
-  if (R.b) { s.b = R.b; s.b2 = R.b2; s.timeLeft = R.timeLeft; s.lvl = R.lvl; s.cam = R.cam; }
+  reset(mode); const s = state; s.stars = R.stars; s.score = R.score; s.tries = R.tries; s.night = R.night; s.nightK = R.night ? 1 : 0; startOrder(R.order);
+  if (R.b) { s.b = R.b; s.b2 = R.b2; s.timeLeft = R.timeLeft; s.lvl = R.lvl; s.cam = R.cam; s.wish = R.wish; if (mode === 'orders') wishBudget(s); }
   if (mode === 'orders') s.ck = checklist(s.b, s.b2, s.order);
   s.live = true; scene = R.done ? 'results' : 'pause'; saveNow();
 }
@@ -1807,13 +1862,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const mouse = { x: 0, y: 0, down: false, moved: false, rotate: 0, clicked: false, lastDown: -9 };
 let scene, state;
 function startOrder(i) {
-  const s = state; s.order = i; s.b = newBoard(0); s.b2 = newBoard(1); s.lvl = 0; s.multi = s.mode === 'free' || ORDERS[i].levels === 2; s.budget = tune['budget' + (i + 1)]; s.timeLeft = tune['time' + (i + 1)];
+  const s = state; s.order = i; s.b = newBoard(0); s.b2 = newBoard(1); s.lvl = 0; s.multi = s.mode === 'free' || ORDERS[i].levels === 2; s.wish = null; s.budget = baseBudget(s); s.timeLeft = tune['time' + (i + 1)];
   s.undo = []; s.stroke = null; s.preview = false; s.lift = 0; s.pt = 0; s.review = null; s.ck = null; s.cursor = { x: (N >> 1) - 1, y: (N >> 1) - 1 }; s.panX = 0; s.panY = 0;
   s.msg = ''; s.msgT = 0; s.walk = null; s.prevDown = false; scene = 'play';
 }
 function reset(mode = 'orders') {
-  seed = Number(params.get('seed')) || CONFIG.seed;
-  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false, live: false, ask: null, saves: { orders: readSave('orders'), free: readSave('free') }, best: readBest() }; // live: a game is being played, so it is saved
+  seed = Number(params.get('seed')) || (SAVE_ON ? Date.now() >>> 0 : CONFIG.seed); // a player gets a new draw each game, a check the same one
+  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, palPage: 0, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, extra: 'tv', moreOpen: false, live: false, night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free') }, best: readBest() }; // live: a game is being played, so it is saved
   startOrder(0); scene = 'title';
 }
 function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
@@ -1944,8 +1999,8 @@ function walkUpdate(dt) {
   w.moving = true;
 }
 function submit(timeUp) {
-  const s = state, g = grade(s.b, s.b2, s.order, s.budget);
-  s.review = { ...g, board: { b0: snap(s.b), b1: snap(s.b2) }, timeUp, budget: s.budget, spent: spentAll(s), order: s.order };
+  const s = state; wishBudget(s); const g = grade(s.b, s.b2, s.order, s.budget);
+  s.review = { ...g, board: { b0: snap(s.b), b1: snap(s.b2) }, timeUp, wish: s.wish && { t: s.wish.t, ok: wishPaid(s) }, budget: s.budget, spent: spentAll(s), order: s.order };
   if (g.stars >= 1) { s.stars[s.order] = g.stars; s.score = s.stars.reduce((a, b) => a + (b || 0), 0); }
   s.review.record = keepBest(s.order, g.stars);
   s.rt = 0; s.shown = 0; s.stroke = null; scene = 'review'; sfx.done();
@@ -2048,6 +2103,7 @@ tcAdd({ c: 'tour', l: 'Xoay đồ', k: 'KeyR', cls: 'big', pos: 'right:16px;bott
 tcAdd({ c: 'tour', l: 'Nộp nhà', k: 'Enter', pos: 'right:90px;top:66px;width:84px', show: () => !!(state.tour && state.tour.craft && state.mode === 'orders') });
 tcAdd({ c: 'tour', l: 'Gỡ tường', k: 'KeyX', cls: 'big', pos: 'right:16px;bottom:194px', show: () => !!(state.tour && state.tour.craft) });
 tcAdd({ c: 'tour', l: () => state.tour && state.tour.craft ? 'Loại ván' : 'Màu sơn', k: 'KeyC', pos: 'right:90px;top:10px;width:84px' });
+tcAdd({ c: 'tour', l: () => state.night ? 'Ban ngày' : 'Ban đêm', k: 'KeyL', pos: 'right:180px;top:66px;width:64px' });
 tcAdd({ c: 'tour', l: 'Dừng', k: 'KeyP', pos: 'right:180px;top:10px;width:64px' });
 // pause, review, results
 tcAdd({ c: 'pause', l: 'Tiếp tục', k: 'KeyP', cls: 'wide', pos: 'left:calc(50% - 262px);top:58%;width:160px' });
@@ -2164,6 +2220,18 @@ function toastBox(msg, y) { // a short notice that is as wide as its words
   ctx.font = `700 17px ${FONT}`; const w = Math.min(W - 40, ctx.measureText(msg).width + 44);
   panel(W / 2 - w / 2, y, w, 40, 20); text(msg, W / 2, y + 20, 17, COL.red, 'center', '700');
 }
+function wishCard(s, y) { // the client's call, under the list of requests
+  const w = s.wish, x = W - 296, open = w.st === 'open', ok = wishPaid(s), hurry = open && w.left < 15;
+  if (w.st === 'late') { panel(x, y, 280, 36); text('Khách nhờ thêm: đã lỡ', x + 16, y + 18, 15, COL.soft, 'left', '600'); return; }
+  const lines = open ? wrap(WISH_SAY[w.t], 180, 14) : [], h = open ? 66 + Math.max(2, lines.length) * 18 : 56;
+  panel(x, y, 280, h); ctx.strokeStyle = ok ? COL.green : hurry ? COL.red : COL.gold; ctx.lineWidth = 3; rr(x, y, 280, h, 14); ctx.stroke();
+  drawIcon(w.t, x + 42, y + h / 2);
+  text(open ? 'Khách gọi điện!' : 'Quà của khách', x + 84, y + 20, 16, COL.ink, 'left', '700');
+  if (!open) { text(ok ? 'Thưởng +' + money(wishPay(w.t)) : 'Đặt lại món này để giữ quà', x + 84, y + 40, 14, ok ? COL.green : COL.red, 'left', '700'); return; }
+  text(clockText(w.left), x + 266, y + 20, 18, hurry ? COL.red : COL.ink, 'right', '700');
+  lines.forEach((l, i) => text(l, x + 84, y + 42 + i * 18, 14, COL.soft, 'left'));
+  text('Kịp giờ: +' + money(wishPay(w.t)), x + 84, y + h - 16, 15, COL.green, 'left', '700');
+}
 function hud() {
   const s = state, free = s.mode === 'free';
   panel(16, 12, 300, 122);
@@ -2189,6 +2257,7 @@ function hud() {
       text(l.label, W - 252, y, 16, l.ok ? COL.ink : COL.soft, 'left');
       text(reqText(l), W - 30, y, 16, l.ok ? COL.green : COL.soft, 'right', '700');
     });
+    if (s.wish) wishCard(s, 12 + 54 + L.length * 26 + 10);
   } else {
     panel(W / 2 - 100, 12, 200, 44); text('Chế độ tự do', W / 2, 34, 18, COL.ink, 'center', '700');
   }
@@ -2208,6 +2277,7 @@ function hud() {
     return;
   }
   // the palette
+  const asked = s.wish && s.wish.st === 'open' ? s.wish.t : null;
   const big = TOUCH ? 1.5 : 1; // on a touch screen the pictures and words in the bar are drawn bigger
   const icon = (t, cx, cy) => { if (big === 1) { drawIcon(t, cx, cy); return; } ctx.save(); ctx.translate(cx, cy); ctx.scale(big, big); drawIcon(t, 0, 0); ctx.restore(); };
   palLayout().forEach(b => {
@@ -2220,6 +2290,7 @@ function hud() {
       text(`${(s.palPage | 0) + 1}/${Math.ceil(PAL_ITEMS.length / PER_PAGE)}`, cx, y + b.h - 22, 20, COL.soft, 'center', '700'); return;
     }
     icon(t, x + b.w / 2, y + (TOUCH ? 40 : 28));
+    if (isMore && asked) star(x + b.w - 14, y + 14, 9, true); // what the client asks for is in here
     text(isMore ? 'Đồ khác' : t === 'erase' ? 'Xoá' : PIECE[t].name, x + b.w / 2, y + (TOUCH ? 90 : 62), TOUCH ? 22 : 15, COL.ink, 'center', '600');
     if (!isMore) { if (!TOUCH) text(KEYOF[t], x + 12, y + 14, 13, COL.soft, 'left', '700'); if (t !== 'erase') text(money(unit(t)), x + b.w - 8, y + (TOUCH ? 18 : 14), TOUCH ? 18 : 13, COL.soft, 'right', '600'); }
   });
@@ -2229,6 +2300,7 @@ function hud() {
       const x = M.x + 8 + (k % M.per) * M.cw, y = M.y + 8 + Math.floor(k / M.per) * M.ch, w = M.cw - 4, h = M.ch - 4; rr(x, y, w, h, 10); ctx.fillStyle = s.tool === t ? '#fff4d6' : 'rgba(240,230,215,0.8)'; ctx.fill();
       if (s.tool === t) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; ctx.stroke(); }
       icon(t, x + w / 2, y + (TOUCH ? 42 : 32)); text(PIECE[t].name, x + w / 2, y + (TOUCH ? 92 : 70), TOUCH ? 21 : 15, COL.ink, 'center', '600'); text(money(unit(t)), x + w / 2, y + (TOUCH ? 118 : 89), TOUCH ? 19 : 14, COL.soft, 'center', '600');
+      if (t === asked) star(x + w - 14, y + 14, 10, true);
     });
   }
   if (s.tool === 'paint') drawPicker(s);
@@ -2321,6 +2393,8 @@ const scenes = {
         if (pressed('Space') && !s.tour.rest && s.tour.jy === 0) s.tour.vy = 3.4;
         if (pressed('KeyC')) { if (s.tour.craft) craftMode(s.tour); else cyclePaint(); }
         if (pressed('KeyR')) craftRot(s.tour);
+        if (pressed('KeyL')) { s.night = !s.night; sfx.tick(); toast(s.night ? 'Trời tối rồi, đèn trong nhà sáng lên' : 'Trời sáng lại rồi'); }
+        s.nightK += clamp((s.night ? 1 : 0) - s.nightK, -dt / 1.2, dt / 1.2); // dusk and dawn take a moment
         s.t += dt; s.msgT = Math.max(0, s.msgT - dt); tourUpdate(dt); return;
       }
       if (pressed('KeyP') || pressed('Escape')) { s.stroke = null; scene = 'pause'; return; }
@@ -2388,7 +2462,7 @@ const scenes = {
         const ck = checklist(s.b, s.b2, s.order);
         if (s.ck && ck.some((l, i) => l.ok && s.ck[i] && !s.ck[i].ok)) { sfx.tick(); toast('Một yêu cầu đã đạt'); s.msgT = 1.2; }
         s.ck = ck;
-        if (!s.walk) s.timeLeft -= dt; // the clock waits while a visitor walks through
+        if (!s.walk) { s.timeLeft -= dt; wishUpdate(dt); } // the clock waits while a visitor walks through
         if (s.timeLeft <= 0) { s.timeLeft = 0; submit(true); }
       }
       s.prevDown = mouse.down;
@@ -2446,7 +2520,7 @@ const scenes = {
       ctx.fillStyle = 'rgba(255,250,242,0.5)'; rr(30, 100, 360, 290, 16); ctx.fill(); rr(402, 100, 500, 400, 16); ctx.fill();
       V = { ox: 210, oy: 190, z: 0.4 * 10 / N, cam: 0 }; drawWorld(newBoard(), { lift: 0 }); text('Trước', 210, 125, 20, COL.ink, 'center', '700');
       V = { ox: 652, oy: 160, z: 0.62 * 10 / N, cam: s.cam }; drawHouse(g.board, { lift, glowT: s.rt - 1.2 }); text('Sau', 652, 125, 20, COL.ink, 'center', '700');
-      panel(924, 100, 330, 54 + g.list.length * 28);
+      panel(924, 100, 330, 54 + (g.list.length + (g.wish ? 1 : 0)) * 28);
       text('Yêu cầu của khách', 942, 124, 18, COL.ink, 'left', '700');
       g.list.forEach((l, i) => {
         const y = 158 + i * 28;
@@ -2457,6 +2531,7 @@ const scenes = {
         text(l.label, 968, y, 16, l.ok ? COL.green : COL.red, 'left', '600');
         text(reqText(l), 1236, y, 16, l.ok ? COL.green : COL.red, 'right', '700');
       });
+      if (g.wish) { const y = 158 + g.list.length * 28; star(951, y, 9, g.wish.ok); text('Nhờ thêm: ' + PIECE[g.wish.t].name, 968, y, 16, g.wish.ok ? COL.green : COL.soft, 'left', '600'); text(g.wish.ok ? '+' + money(wishPay(g.wish.t)) : 'bỏ qua', 1236, y, 16, g.wish.ok ? COL.green : COL.soft, 'right', '700'); }
       const by = 520; for (let i = 0; i < 3; i++) star(W / 2 - 80 + i * 80, by, 32, i < s.shown);
       const budgetLine = g.left >= 0 ? `Còn dư ${money(g.left)} trong ngân sách` : 'Vượt ngân sách';
       const say = g.stars === 3 ? 'Tuyệt vời! Đúng ý em luôn, lại còn tiết kiệm.' : g.stars === 2 ? 'Nhà đẹp, đủ yêu cầu. Lần sau tiết kiệm hơn nhé.' :
