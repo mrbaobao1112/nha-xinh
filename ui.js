@@ -7,7 +7,7 @@ const UI = (() => {
   const I = { // small drawings on the buttons
     pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>', left: '<path d="M4 11a8 5 0 1 1 5 5M4 11l-1.500-4M4 11l4-1"/>', right: '<path d="M20 11a8 5 0 1 0-5 5M20 11l1.500-4M20 11l-4-1"/>', undo: '<path d="M9 14 4 9l5-5M4 9h9.500a5.500 5.500 0 0 1 0 11H8"/>',
     plan: '<path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>', eye: '<path d="m3 11 9-7.500 9 7.500M5.500 9.500V20h13V9.500M10 20v-5.500h4V20"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', clock: '<circle cx="12" cy="12.500" r="8"/><path d="M12 8v4.500l3 2"/>',
-    coin: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500v9M14.800 9.500c-1.300-1.500-5.300-1.400-5.300.7 0 2.300 5.500 1.200 5.500 3.700 0 2.100-4.200 2.300-5.700.6"/>', bin: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500"/>', turn: '<path d="M20 12a8 8 0 1 1-2.500-5.800M20 3.500V8h-4.500"/>',
+    coin: '<circle cx="12" cy="12" r="8.500"/><circle cx="11.300" cy="13.300" r="2.500"/><path d="M13.800 7.500v8.300M11.600 9.300h4.200"/>', wallet: '<path d="M4 7.500h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 7.500a2.500 2.500 0 0 1 2-2.500l9-1.500v4M20 11.500h-4a2 2 0 0 0 0 4h4"/>', medal: '<circle cx="12" cy="14.500" r="5"/><path d="M9 10 6 3.500M15 10l3-6.500M10 3.500l2 4 2-4"/>', bin: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500"/>', turn: '<path d="M20 12a8 8 0 1 1-2.500-5.800M20 3.500V8h-4.500"/>',
     walk: '<circle cx="13" cy="4.500" r="1.800"/><path d="m8 12 3-4 3.500 2.500L18 12M11.500 9.500 11 14l3 3 .5 4M11 14l-1.500 3.500L7 21"/>', hammer: '<path d="m13 9-8.500 8.500 2 2L15 11M11.500 6.500 15 3l6 6-3.500 3.500z"/>', sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', mute: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
     down: '<path d="m6 9.500 6 6 6-6"/>', full: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>', phone: '<path d="M6 3.500h3l1.500 4.500-2 1.500a12 12 0 0 0 6 6l1.500-2 4.500 1.500v3a2 2 0 0 1-2.200 2A17 17 0 0 1 4 5.700 2 2 0 0 1 6 3.500z"/>', home: '<path d="m3 11 9-7.500 9 7.500M5.500 9.500V20h13V9.500"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', hand: '<path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11M11 10.500V5a1.500 1.500 0 0 1 3 0v6M14 11V6.500a1.500 1.500 0 0 1 3 0V14a6.500 6.500 0 0 1-12 3.500L3.500 14a1.500 1.500 0 0 1 2.500-1.500L8 15"/>' };
   const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
@@ -30,12 +30,39 @@ const UI = (() => {
 
   // ---- What each part shows. A slot is written again only when its words change; LIVE numbers are filled in apart. -----
   const say = o => esc(tk(o.say)).replace(/ ?\((nút|bấm)[^)]*\)/g, '');
+  const purseChips = () => `<div class="purse"><span title="Ví của bạn">${ic('wallet')}<b>${vnd(purse.money)}</b></span><span title="Uy tín">${ic('medal')}<b>${purse.rep}</b> uy tín</span></div>`;
+  const bg = f => `<svg viewBox="${f.v}" class="blue" aria-hidden="true">${f.d}</svg>`, minis = {};
+  const miniPlan = i => minis[i] || (minis[i] = PLANS[i].map(planBoard).filter(hasUpper).map(S => { // the job's drawing in miniature, one picture a floor
+    const at = PLANS[i].flatMap(Q => Q.struct.map((w, k) => w ? k : -1).filter(k => k >= 0)), xs = at.map(k => k % N), ys = at.map(k => (k / N) | 0), x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const d = [], box = (k, f, j = k) => d.push(`<rect x="${Math.min(k % N, j % N)}" y="${(Math.min(k, j) / N) | 0}" width="${Math.abs(j % N - k % N) + 1.02}" height="${Math.abs(((j / N) | 0) - ((k / N) | 0)) + 1.02}" ${f}/>`);
+    for (let k = 0; k < N * N; k++) { if (S.ground[k]) box(k, 'fill="#ecd2a8"'); const w = S.struct[k]; if (w) box(k, `fill="${w === 'wall' ? '#6b5a52' : w === 'door' ? '#c98f5e' : '#8ecbe6'}"`); }
+    S.obj.forEach((o, k) => { if (o && o.head === undefined) box(k, `fill="${TINT[o.t] || '#ddd'}" rx=".25"`, o.tail === undefined ? k : o.tail); });
+    return bg({ v: `${x0 - 0.15} ${y0 - 0.15} ${Math.max(...xs) - x0 + 1.3} ${Math.max(...ys) - y0 + 1.3}`, d: d.join('') });
+  }).join(''));
+  const dots = n => `<span class="dots" aria-label="${n} trên 5">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+  const jobCard = (i, k) => {
+    const o = ORDERS[i], why = jobGate(i), again = purse.done[i], dep = depositOf(i), low = purse.rep < repFor(i);
+    return `<article class="job${low ? ' lock' : ''}"><div class="pics">${miniPlan(i)}</div><div class="what"><h3>${esc(o.name)}</h3><p>${esc(o.brief)}</p></div>
+      <dl><div><dt>Tiền công</dt><dd class="pay">${money(wageOf(i))}${again ? '<small>làm lại</small>' : ''}</dd></div><div><dt>Thời gian</dt><dd>${clockText(timeAt(i))}</dd></div><div><dt>Độ khó</dt><dd>${dots(o.hard)}</dd></div>${dep ? `<div><dt>Tiền cọc</dt><dd>${money(dep)}</dd></div>` : ''}<div><dt>Điều kiện</dt><dd class="${low ? 'no' : ''}">${repFor(i) ? repFor(i) + ' uy tín' : 'Không có'}</dd></div></dl>
+      <div class="end">${stars(state.best[i])}${why ? `<span class="why">${why}</span>` : btn(again ? 'Làm lại' : 'Nhận đơn', 'Digit' + (k + 1), { cls: again ? 'soft' : 'main' })}</div></article>`;
+  };
+  const guestCard = () => `<article class="job guest"><div class="what"><h3>Khách lạ</h3><p>Khách ngẫu nhiên, tự vẽ bản thiết kế. Làm bao nhiêu lần cũng được trả đủ công.</p></div><dl><div><dt>Tiền công</dt><dd class="pay">tuỳ nhà</dd></div><div><dt>Điều kiện</dt><dd>Không có</dd></div></dl><div class="end"><small>${state.bestRun.n ? `Kỷ lục ${state.bestRun.n} khách` : ''}</small>${btn('Đón khách', 'KeyK', { cls: 'soft' })}</div></article>`;
+  const signed = v => (v < 0 ? '−' : '+') + vnd(Math.abs(v));
+  const TIPS = {
+    wallet: () => `<h2>Đây là ví tiền của bạn</h2>${purseChips()}<ul class="tips"><li>Làm xong đơn thì khách trả <b>tiền công</b> vào ví. Nhiều sao và xong sớm thì được thưởng thêm.</li><li>Tiền mua vật liệu là <b>ngân sách của khách</b>, còn dư thì khách giữ, không vào ví.</li><li>Mỗi sao tăng <b>uy tín</b>. Đủ uy tín thì mở đơn mới.</li></ul>`,
+    big: () => `<h2>Đơn lớn phải đặt cọc</h2><ul class="tips"><li>Nhà 2 tầng nhiều phòng, tiền công cao gấp mấy lần.</li><li>Lúc nhận đơn, tiền cọc trừ khỏi ví.</li><li>Được 1 sao trở lên thì lấy lại đủ cọc. Hỏng đơn hoặc bỏ dở thì mất một nửa.</li></ul>`,
+  };
+  const askBox = s => { const h = s.ask.mode === 'orders' && purse.hold; return `<div class="card box"><h2>Bạn đang có một căn nhà xây dở</h2><p>${esc(saveLine(s.saves[s.ask.mode]))}. Chơi mới sẽ xoá bản này${s.ask.mode !== 'free' ? ', kỷ lục vẫn giữ' : ''}.${h ? ` Đơn đó đang giữ cọc ${money(h.amount)}, bỏ dở thì mất ${money(h.amount - halfBack(h.amount))}.` : ''}</p><div class="row">${btn('Chơi tiếp', 'KeyC', { cls: 'main' })}${btn('Chơi mới', 'KeyN', { cls: 'soft' })}${btn('Quay lại', 'Escape', { cls: 'soft' })}</div></div>`; };
   const SLOT = {
+    jobs() {
+      if (scene !== 'jobs') return ''; const L = jobsIn(boardTab);
+      return `<div class="board"><header>${btn('', 'Escape', { cls: 'rd', icon: 'left', tip: 'Màn hình chính' })}<h2>Bảng nhận đơn</h2><div class="seg">${TIERS.map((q, i) => btn(q.name, '', { act: 'tier', v: i, on: i === boardTab, kb: i === (boardTab + 1) % TIERS.length ? 'Tab' : '' })).join('')}</div>${purseChips()}</header><p class="note">${TIERS[boardTab].note}</p><div class="tiles list">${L.map(jobCard).join('')}${boardTab ? '' : guestCard()}</div></div>`;
+    },
     title() {
-      if (scene !== 'title') return ''; const s = state, L = ['orders', 'free', 'guest'].filter(m => s.saves[m]), K = { orders: 'KeyC', free: 'KeyV', guest: 'KeyJ' };
+      if (scene !== 'title') return ''; const s = state, L = ['orders', 'free', 'guest'].filter(m => s.saves[m] && !s.saves[m].done), K = { orders: 'KeyC', free: 'KeyV', guest: 'KeyJ' };
       return `<div class="left"><h1>Nhà Xinh</h1><p class="tag">Dựng nhà cho khách trước khi hết giờ và hết tiền</p>
         ${L.length ? `<div class="go">${L.map((m, i) => btn('Chơi tiếp', K[m], { cls: i ? 'soft' : 'main', sub: esc(saveLine(s.saves[m])) })).join('')}</div>` : ''}
-        <div class="orders">${ORDERS.map((o, i) => `<button type="button" class="b order" data-k="${i ? 'Digit' + (i + 1) : 'Enter'}"><span><small>Đơn ${i + 1}</small>${esc(o.name)}</span>${stars(s.best[i])}${sign(i ? 'Digit' + (i + 1) : 'Enter', {})}</button>`).join('')}</div>
+        <div class="go">${btn('Nhận đơn', 'Enter', { cls: L.length ? 'soft' : 'main', icon: 'hammer', sub: 'Làm nhà cho khách, kiếm tiền' })}${purseChips()}</div>
         <div class="row">${btn('Khách lạ', 'KeyK', { cls: 'soft', sub: s.bestRun.n ? `Kỷ lục ${s.bestRun.n} khách` : 'Mỗi khách một yêu cầu' })}${btn('Xây tự do', 'KeyF', { cls: 'soft', sub: 'Không giới hạn tiền, giờ' })}</div></div>
         <div class="tr">${btn('Cách chơi', '', { act: 'how', cls: 'soft' })}${document.documentElement.requestFullscreen ? btn('', '', { act: 'full', cls: 'rd', icon: 'full', tip: 'Toàn màn hình' }) : ''}${btn('', 'KeyM', { cls: 'rd', icon: muted ? 'mute' : 'sound', tip: 'Bật hoặc tắt tiếng (M)' })}</div>
         <div class="br">${styleSwitch()}</div>`;
@@ -45,7 +72,7 @@ const UI = (() => {
       if (w) return `<div class="foot card"><b>Bạn đang đi trong nhà</b><p>${esc(tk('Mũi tên hoặc click để đi · T hoặc V để ra ngoài · đồng hồ đang dừng'))}</p></div><div class="tr">${btn('Ra ngoài', 'KeyT', { cls: 'main' })}</div>`;
       const pv = s.preview, ck = s.ck || [], ok = ck.filter(l => l.ok).length, open = reqOpen();
       return `<div class="tl">${btn('', 'KeyP', { cls: 'rd', icon: 'pause', tip: 'Tạm dừng (P)' })}${s.drawing ? '<div class="chip paper">Bàn vẽ</div>' : ''}${free ? s.drawing ? '' : '<div class="chip">Xây tự do</div>' : btn(`Khách cần ${ok}/${ck.length}`, '', { act: 'req', cls: 'chip', on: open, icon: 'down' })}</div>
-        ${free ? '' : `<div class="mid"><div class="stat" data-w="money">${ic('coin')}<b data-l="money"></b></div><div class="stat${s.drawing ? ' held' : ''}" data-w="time">${ic('clock')}<b data-l="time"></b></div></div>`}
+        ${free ? '' : `<div class="mid"><div class="stat" data-w="money" title="Ngân sách của khách">${ic('coin')}<small>Khách</small><b data-l="money"></b></div><div class="stat${s.drawing ? ' held' : ''}" data-w="time">${ic('clock')}<b data-l="time"></b></div></div>`}
         <div class="tr">${pv ? '' : btn('Xem nhà', 'KeyV', { cls: 'soft', icon: 'eye', tip: 'Xem nhà hoàn thành (V)' })}${s.drawing ? btn('Ra xây', 'Enter', { cls: 'main', icon: 'hammer', tip: 'Cầm bản vẽ ra bãi đất xây (Enter)' }) : free || pv ? '' : btn('Nộp nhà', 'Enter', { cls: 'main', icon: 'check', tip: 'Nộp nhà cho khách (Enter)' })}</div>
         ${pv ? `<div class="foot view">${btn('Xây tiếp', 'KeyV', { cls: 'main' })}${s.drawing || !W3.ok ? btn('Vào trong nhà', 'KeyT', { cls: 'soft', icon: 'walk' }) : ''}${styleSwitch()}</div>`
           : `<div class="side">${btn('', 'KeyQ', { cls: 'rd', icon: 'left', tip: 'Xoay khung nhìn sang trái (Q)' })}${btn('', 'KeyE', { cls: 'rd', icon: 'right', tip: 'Xoay khung nhìn sang phải (E)' })}${btn('', 'KeyZ', { cls: 'rd', icon: 'undo', tip: 'Hoàn tác (Z)' })}${free || s.run ? '' : btn('', 'KeyB', { cls: 'rd', icon: 'plan', on: s.showPlan, tip: 'Bản vẽ của khách (B)' })}${btn('', '', { act: 'hand', cls: 'rd', icon: 'hand', on: s.tool === 'hand', tip: 'Kéo để dịch khung nhìn', kb: '`' })}</div>`}
@@ -53,7 +80,7 @@ const UI = (() => {
     },
     req() { // what the client wants
       if (!(building() || (onSite() && !cover())) || state.mode === 'free' || state.walk || !reqOpen()) return ''; const s = state, o = jobAt(s.order);
-      return `<div class="card req"><h2>${esc(o.name)}</h2><small>${s.run ? `Khách thứ ${s.run.n + 1}, ${esc(GUEST.job.twist)}` : `Đơn ${s.order + 1} trên ${ORDERS.length}`}</small><p>${say(o)}</p><ul>${(s.ck || []).map(l => `<li class="${l.ok ? 'ok' : ''}"><i>${l.ok ? ic('check') : ''}</i>${esc(l.label)}<b>${reqText(l)}</b></li>`).join('')}</ul></div>`;
+      return `<div class="card req"><h2>${esc(o.name)}</h2><small>${s.run ? `Khách thứ ${s.run.n + 1}, ${esc(GUEST.job.twist)}` : `Đơn ${TIERS[tierOf(s.order)].name.toLowerCase()}, tiền công ${money(wageOf(s.order))}`}</small><p>${say(o)}</p><ul>${(s.ck || []).map(l => `<li class="${l.ok ? 'ok' : ''}"><i>${l.ok ? ic('check') : ''}</i>${esc(l.label)}<b>${reqText(l)}</b></li>`).join('')}</ul></div>`;
     },
     wish() {
       const s = state, w = s.wish; if (!(building() || (onSite() && !cover())) || s.walk || s.preview || !w || w.st === 'late' || (w.st === 'done' && small())) return ''; const ok = wishPaid(s), nm = PIECE[w.t].name;
@@ -73,14 +100,16 @@ const UI = (() => {
       const s = state, S = curB(s); if (!building() || s.sel === null || !S.obj[s.sel] || (s.drag && s.drag.rec.length)) return '';
       return `<b>${PIECE[S.obj[s.sel].t].name}</b>${btn('Xoay', '', { act: 'turn', icon: 'turn' })}${btn('Cất đi', '', { act: 'stow', icon: 'bin' })}${btn('Xong', '', { act: 'drop', cls: 'main' })}`;
     },
-    toast() { const s = state; return (building() || onSite()) && s.msgT > 0 && s.msg ? esc(s.msg) : ''; },
+    toast() { const s = state; return (building() || onSite() || scene === 'jobs') && s.msgT > 0 && s.msg ? esc(s.msg) : ''; },
     modal() {
       const s = state;
-      if (s.how) return `<div class="card box how"><h2>Cách chơi</h2><ul><li>Lấy ván ở đống ván, đem tới chỗ xanh rồi đặt xuống. Giữ nút để đóng búa.</li><li>${TOUCH ? 'Cần bên trái để đi, kéo bên phải để nhìn. Nút lớn tự đổi thành Lấy, Đặt hoặc Đóng búa.' : 'W A S D để đi, chuột để nhìn, giữ E hoặc giữ chuột để làm việc.'}</li><li>Mở Bản vẽ để xem còn thiếu gì, lúc đó đồng hồ dừng. Chạm vào chỗ thiếu để đánh dấu ngoài bãi đất.</li><li>Đủ yêu cầu thì được 2 sao. Còn dư tiền thì được 3 sao.</li></ul>
+      if (s.how) return `<div class="card box how"><h2>Cách chơi</h2><ul><li>Lấy ván ở đống ván, đem tới chỗ xanh rồi đặt xuống. Giữ nút để đóng búa.</li><li>${TOUCH ? 'Cần bên trái để đi, kéo bên phải để nhìn. Nút lớn tự đổi thành Lấy, Đặt hoặc Đóng búa.' : 'W A S D để đi, chuột để nhìn, giữ E hoặc giữ chuột để làm việc.'}</li><li>Mở Bản vẽ để xem còn thiếu gì, lúc đó đồng hồ dừng. Chạm vào chỗ thiếu để đánh dấu ngoài bãi đất.</li><li>Đủ yêu cầu thì được 2 sao. Ngân sách của khách còn dư thì được 3 sao.</li><li>Tiền công và tiền thưởng vào ví của bạn. Đủ uy tín và tiền cọc thì nhận được đơn lớn.</li></ul>
         ${TOUCH ? '' : '<p class="keys"><b>Khi xây:</b> <kbd>E</kbd> làm việc, <kbd>B</kbd> bản vẽ, <kbd>N</kbd> ghim bản nhỏ, <kbd>1</kbd> đến <kbd>7</kbd> chọn đồ, <kbd>X</kbd> gỡ, <kbd>Q</kbd> cất, <kbd>R</kbd> xoay đồ, <kbd>V</kbd> xem nhà, <kbd>L</kbd> ngày đêm, <kbd>Shift</kbd> chạy, <kbd>Enter</kbd> nộp nhà<br><b>Ở bàn vẽ:</b> <kbd>Q</kbd><kbd>E</kbd> xoay khung nhìn, <kbd>R</kbd> xoay đồ, <kbd>Z</kbd> hoàn tác, <kbd>G</kbd> sơn, <kbd>X</kbd> xoá, <kbd>Tab</kbd> đổi tầng, <kbd>Enter</kbd> ra xây</p>'}<div class="row">${btn('Đã hiểu', '', { act: 'how', cls: 'main' })}</div></div>`;
       if (onSite() && s.roofAsk) return `<div class="card box roofs"><h2>Chọn mái cho căn nhà</h2><div class="row">${ROOFS.map((r, i) => `<button type="button" class="b" data-a="roof" data-v="${r.k}">${roofPic(r.k)}<span>${r.name}<small>${r.note}</small></span>${sign('Digit' + (i + 1), {})}</button>`).join('')}</div></div>`;
       if (onSite() && s.handAsk) { const c = s.tour.craft, n = siteLeft(c) + siteStuck(c) || paintNeed(c), bad = (s.ck || []).filter(l => !l.ok).length; return `<div class="card box"><h2>Nhà chưa xong đâu</h2><p>Bản vẽ còn ${n} món chưa làm${bad ? `, khách còn ${bad} yêu cầu chưa đạt` : ''}. Nộp luôn thì dễ bị ít sao.</p><div class="row">${btn('Xây tiếp', 'Escape', { cls: 'main' })}${btn('Nộp luôn', 'Enter', { cls: 'soft' })}</div></div>`; }
-      if (scene === 'title' && s.ask) return `<div class="card box"><h2>Bạn đang có một căn nhà xây dở</h2><p>${esc(saveLine(s.saves[s.ask.mode]))}. Chơi mới sẽ xoá bản này${s.ask.mode !== 'free' ? ', kỷ lục vẫn giữ' : ''}.</p><div class="row">${btn('Chơi tiếp', 'KeyC', { cls: 'main' })}${btn('Chơi mới', 'KeyN', { cls: 'soft' })}${btn('Quay lại', 'Escape', { cls: 'soft' })}</div></div>`;
+      if ((scene === 'title' || scene === 'jobs') && s.ask) return askBox(s);
+      if (scene === 'jobs' && s.tip) return `<div class="card box">${TIPS[s.tip]()}${btn('Đã hiểu', 'Enter', { cls: 'main' })}</div>`;
+      if (scene === 'jobs' && s.sure !== null) { const i = s.sure, d = depositOf(i); return `<div class="card box"><h2>${esc(ORDERS[i].name)}</h2><p>Đặt cọc ${vnd(d)}, trong ví còn ${vnd(purse.money - d)}.<br>Được 1 sao trở lên thì lấy lại đủ cọc. Hỏng hoặc bỏ dở thì mất ${vnd(d - halfBack(d))}.</p><div class="row">${btn('Đặt cọc, nhận đơn', 'Enter', { cls: 'main' })}${btn('Để sau', 'Escape', { cls: 'soft' })}</div></div>`; }
       if (scene === 'pause') return `<div class="card box"><h2>Tạm dừng</h2><p>${saveOk ? 'Nhà của bạn đã được lưu trên máy này.' : 'Trình duyệt đang chặn lưu game, tải lại trang sẽ mất nhà.'}</p><div class="col">${btn('Chơi tiếp', 'KeyP', { cls: 'main' })}<div class="row">${btn('Cách chơi', '', { act: 'how', cls: 'soft' })}${btn(muted ? 'Bật tiếng' : 'Tắt tiếng', 'KeyM', { cls: 'soft', icon: muted ? 'mute' : 'sound' })}${btn('Màn hình chính', 'KeyT', { cls: 'soft', icon: 'home' })}</div></div></div>`;
       return '';
     },
@@ -88,7 +117,7 @@ const UI = (() => {
       if (!onSite()) return ''; const s = state, c = s.tour.craft, free = s.mode === 'free', ck = s.ck || [], ok = ck.filter(l => l.ok).length; if (s.planOpen || s.roofAsk || s.tour.show > 0) return ''; const done = !siteLeft(c) && ck.every(l => l.ok), g = c.goal;
       const said = s.handAsk || s.how ? '' : c.learn >= 0 ? `<b>${c.learn + 1}/${LEARN.length}</b>${LEARN[c.learn].say()}` : g && g.say;
       return `<div class="tl">${btn('', 'KeyP', { cls: 'rd', icon: 'pause', tip: 'Tạm dừng (P)' })}${free ? '' : btn(`Khách cần ${ok}/${ck.length}`, '', { act: 'req', cls: 'chip', on: reqOpen(), icon: 'down' })}</div>
-        ${free ? '' : `<div class="mid"><div class="stat" data-w="money">${ic('coin')}<b data-l="money"></b></div><div class="stat${c.learn >= 0 ? ' held' : ''}" data-w="time">${ic('clock')}<b data-l="time"></b></div></div>`}
+        ${free ? '' : `<div class="mid"><div class="stat" data-w="money" title="Ngân sách của khách">${ic('coin')}<small>Khách</small><b data-l="money"></b></div><div class="stat${c.learn >= 0 ? ' held' : ''}" data-w="time">${ic('clock')}<b data-l="time"></b></div></div>`}
         <div class="tr">${s.mode === 'orders' ? '' : btn('Bàn vẽ', 'KeyT', { cls: 'soft', icon: 'plan', tip: 'Về bàn vẽ để sửa bản vẽ (T)' })}${free ? btn('Xem nhà', 'KeyV', { cls: 'soft', icon: 'eye' }) : btn('Nộp nhà', 'Enter', { cls: done ? 'main ready' : 'soft', icon: 'check', tip: 'Nộp nhà cho khách (Enter)' })}</div>
         ${said ? `<p class="say${c.learn >= 0 ? ' learn' : ''}">${said}</p>` : ''}`;
     },
@@ -108,16 +137,18 @@ const UI = (() => {
         <div class="foots">${btn(s.pin ? 'Bỏ ghim' : 'Ghim bản nhỏ', 'KeyN', { cls: 'soft', on: s.pin })}${s.mode === 'orders' ? '' : btn('Sửa bản vẽ', 'KeyT', { cls: 'soft' })}${btn('Xây tiếp', 'KeyB', { cls: 'main' })}</div></div></div>`;
     },
     review() {
-      const s = state, g = s.review; if (scene !== 'review') return '';
+      const s = state, g = s.review; if (scene !== 'review') return ''; if (s.tally) { const p = g.pay, inn = p.rows.filter(r => r.v > 0), out = p.rows.filter(r => r.v < 0), line = r => `<li><span>${r.label}</span><b class="${r.v < 0 ? 'out' : 'in'}">${signed(r.v)}</b></li>`;
+        return `<div class="card marks tally"><h2>Tổng kết đơn hàng</h2><ul><li class="sum0"><span>Ví ${out.length ? 'trước khi đặt cọc' : 'trước đó'}</span><b>${vnd(p.start)}</b></li>${out.length ? `<li class="cap">Chi</li>${out.map(line).join('')}` : ''}<li class="cap">Thu</li>${inn.map(line).join('') || '<li><span>Đơn chưa đạt, chưa có tiền công</span><b>0đ</b></li>'}<li class="total"><span>Còn lại trong ví</span><b>${vnd(p.end)}</b></li></ul>
+          ${p.lost ? `<p class="bad">Mất ${vnd(p.lost)} tiền cọc</p>` : ''}${p.rep ? `<p>${ic('medal')}<b>+${p.rep} uy tín</b>${p.opened.length ? `, mở đơn mới: ${esc(p.opened.join(', '))}` : ''}</p>` : ''}<p class="theirs">Ngân sách của khách: đã dùng ${money(g.spent)} trên ${money(g.budget)}, không tính vào ví.</p>
+          <div class="row">${btn(nextLabel(g), 'Enter', { cls: 'main' })}${!s.run && g.stars < 3 && !jobGate(g.order) ? btn('Làm lại', 'KeyR', { cls: 'soft' }) : ''}</div></div>`; }
       const words = g.stars === 3 ? 'Tuyệt vời! Đúng ý em luôn, lại còn tiết kiệm.' : g.stars === 2 ? 'Nhà đẹp, đủ yêu cầu. Lần sau tiết kiệm hơn nhé.' : g.stars === 1 ? 'Tạm được, nhưng còn thiếu vài thứ em cần.' : s.run ? 'Chưa được rồi, hẹn bạn dịp khác nhé.' : 'Chưa được rồi, làm lại giúp em nhé.';
-      return `<div class="card marks"><small>${esc(jobAt(g.order).name)}${s.run ? ', ' + esc(GUEST.job.twist) : ''}${g.timeUp ? ', hết giờ' : ''}</small>${stars(s.shown)}<h2 class="${s.rt > 1.6 ? '' : 'wait'}">${words}</h2><p class="${s.rt > 1.6 ? '' : 'wait'}">${g.left >= 0 ? `Còn dư ${money(g.left)} trong ngân sách` : 'Vượt ngân sách'}${g.record ? '<b class="new">Kỷ lục mới!</b>' : ''}</p>
+      return `<div class="card marks"><small>${esc(jobAt(g.order).name)}${s.run ? ', ' + esc(GUEST.job.twist) : ''}${g.timeUp ? ', hết giờ' : ''}</small>${stars(s.shown)}<h2 class="${s.rt > 1.6 ? '' : 'wait'}">${words}</h2><p class="${s.rt > 1.6 ? '' : 'wait'}">${g.left >= 0 ? `Còn dư ${money(g.left)} ngân sách của khách` : 'Vượt ngân sách'}${g.record ? '<b class="new">Kỷ lục mới!</b>' : ''}</p>
         <ul>${g.list.map(l => `<li class="${l.ok ? 'ok' : 'no'}"><i>${ic(l.ok ? 'check' : 'x')}</i>${esc(l.label)}<b>${reqText(l)}</b></li>`).join('')}${g.wish ? `<li class="${g.wish.ok ? 'ok' : ''}"><i>${ic('phone')}</i>Nhờ thêm ${PIECE[g.wish.t].name.toLowerCase()}<b>${g.wish.ok ? '+' + money(wishPay(g.wish.t)) : 'bỏ qua'}</b></li>` : ''}</ul>${btn(nextLabel(g), 'Enter', { cls: 'main' + (s.rt > 1.2 ? '' : ' wait') })}</div>`;
     },
     results() {
       if (scene !== 'results') return ''; const s = state, foot = `<div class="row">${btn('Chơi lại', 'Enter', { cls: 'main' })}${btn('Màn hình chính', 'KeyT', { cls: 'soft', icon: 'home' })}</div>`;
       if (s.run) { const b = readRun(); return `<div class="card box"><h2 class="huge">${s.run.n} khách</h2><p>hài lòng liên tiếp, được ${s.run.stars} sao</p><p>${b.n && b.n === s.run.n && b.stars === s.run.stars ? 'Đây là kỷ lục của bạn!' : b.n ? `Kỷ lục: ${b.n} khách, ${b.stars} sao` : 'Khách tiếp theo đang chờ bạn'}</p>${foot}</div>`; }
-      const done = s.score >= tune.stars_goal;
-      return `<div class="card box wide"><h2 class="huge">${s.score} trên ${ORDERS.length * 3} sao</h2><p>${done ? 'Bạn là kiến trúc sư được khách tin cậy!' : `Cần ${tune.stars_goal} sao để hoàn thành. Chơi lại để lấy thêm sao nhé.`}</p><div class="sum">${ORDERS.map((o, i) => `<div><small>Đơn ${i + 1}</small>${esc(o.name)}${stars(s.stars[i] || 0)}</div>`).join('')}</div>${foot}</div>`;
+      return '';
     },
   };
   const building = () => scene === 'play' && !state.tour, onSite = () => scene === 'play' && !!state.tour && !!state.tour.craft;
@@ -149,6 +180,7 @@ const UI = (() => {
   const LIVE = { money: () => money(state.budget - spentAll(state)), time: () => clockText(state.timeLeft), wish: () => state.wish ? clockText(state.wish.left) : '' };
   const LOW = { money: () => state.budget - spentAll(state) < state.budget * 0.1, time: () => state.timeLeft < tune.low_time };
   const ACT = {
+    tier: v => { if (state.tip === null) boardTurn(+v); },
     style: v => { if (state.tour && state.tour.craft) siteRestyle(v); else { setStyle(v); if (state.roof) state.roof = v; } }, roof: v => siteRoof(v), pick: v => sitePick(v), plv: v => { state.planLv = +v; }, mark: v => { const m = state.mark, i = +v; state.mark = m && m.i === i && m.lv === state.planLv ? null : { lv: state.planLv, i }; },
     how: () => { state.how = !state.how; }, req: () => { state.reqOpen = !reqOpen(); }, tab: v => { state.tab = +v; }, lvl: v => { const s = state; s.lvl = +v; s.hover = null; s.sel = null; s.drag = null; },
     tool: v => { const s = state; s.tool = s.tool === v ? 'hand' : v; s.sel = null; const t = SHELF.findIndex(q => q[1].includes(v)); if (t >= 0) s.tab = t; if (small()) s.reqOpen = false; }, hand: () => { state.tool = state.tool === 'hand' ? 'wall' : 'hand'; }, col: v => { state.paintCol = v || null; state.palAll = false; }, pal: () => { state.palAll = !state.palAll; },
