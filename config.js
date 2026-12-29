@@ -79,10 +79,21 @@ window.CONFIG = {
   pay_early: { value: 0.3,  min: 0, max: 1, step: 0.05 },  // of the wage, times the share of the clock that is left (two stars or more)
   pay_again: { value: 0.4,  min: 0, max: 1, step: 0.05 },  // share of the wage when a job is done over
   guest_pay: { value: 0.07, min: 0, max: 1, step: 0.01 },  // wage of a passing client, over the cost of a plain house for them
+  hire_plain: { value: 0.18, min: 0, max: 1, step: 0.01 }, // a plain hand for one job, over its wage
+  hire_good:  { value: 0.35, min: 0, max: 1, step: 0.01 }, // a skilled one
+  home_plain: { value: 4,    min: 0, max: 50, step: 1 },   // at your own house: for each board and piece the drawing still asks for
+  home_good:  { value: 7,    min: 0, max: 50, step: 1 },
+  land1: { value: 1000, min: 0, max: 20000, step: 50 },    // your own plot, small, middle and large
+  land2: { value: 2500, min: 0, max: 20000, step: 50 },
+  land3: { value: 5000, min: 0, max: 20000, step: 50 },
   deposit_lost: { value: 0.5, min: 0, max: 1, step: 0.05 }, // share of the deposit gone when a large job fails or is dropped
 
   // Building by hand
   carry: { value: 10, min: 2, max: 24, step: 1 }, // boards or floor tiles one trip brings
+
+  plain_carry: { value: 4, min: 1, max: 12, step: 1 },    good_carry: { value: 8, min: 1, max: 16, step: 1 },      // boards a hired carrier takes at once
+  plain_pace: { value: 1.7, min: 0.5, max: 5, step: 0.1 }, good_pace: { value: 2.8, min: 0.5, max: 6, step: 0.1 },  // tiles a hired hand walks per second
+  plain_blow: { value: 0.75, min: 0.2, max: 2, step: 0.05 }, good_blow: { value: 0.4, min: 0.1, max: 2, step: 0.05 }, // seconds between a hired hammerer's blows
 
   // The client's call: one extra wish in each order
   wish_at:    { value: 50,  min: 10, max: 100, step: 5 },   // percent of the drawing built when the client calls

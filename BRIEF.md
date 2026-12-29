@@ -83,6 +83,8 @@ Màn hình mở thẳng vào một mảnh đất trống. Thẻ khách hiện l�
 - [x] Khách lạ (phím K): đơn ngẫu nhiên nối tiếp, không bản vẽ, mỗi khách một tình huống (giá gỗ tăng, đồ nội thất giảm giá, gấp giờ, giới hạn ô sàn, sơn nhiều tường); 0 sao là hết lượt, có kỷ lục và lưu riêng
 - [x] Xây tay là cách chơi chính (`craft.js`): đống ván, thùng đồ, nút lớn tự đổi, bản vẽ to và bản ghim, tầng 2, bước chọn mái, bàn vẽ cho Khách lạ và Xây tự do, hướng dẫn ở đơn đầu
 - [x] Ví tiền, tiền công, uy tín, bảng nhận đơn Nhỏ, Vừa, Lớn, 5 đơn mới (3 đơn lớn 2 tầng có đặt cọc) và bảng tổng kết thu chi (`wallet.js`)
+- [x] Thuê thợ khuân ván và thợ đóng búa theo từng đơn, thợ thường và thợ giỏi (`crew.js`)
+- [x] Nhà của mình: mua đất, tự vẽ, xây bằng tiền trong ví, không giới hạn giờ (`home.js`)
 
 ## Your systems
 - đơn của khách · in the slice
@@ -103,7 +105,7 @@ Màn hình mở thẳng vào một mảnh đất trống. Thẻ khách hiện l�
 - xây cùng nhau trên một màn hình, hai người một nhà: change it after play
 - chơi online (cần server): needs a server: not built yet. Hiện tại build này chỉ làm một người chơi.
 - nhiều phong cách nhà (gỗ, kỳ ảo): grow it
-- mua nội thất bằng tiền thưởng, nâng cấp công cụ: change it after play
+- nâng cấp công cụ: change it after play
 
 ## Build order
 1. Lát cắt: 3 đơn liên tiếp, xây theo lưới, ngân sách và giờ, chấm sao, thua khi dưới 1 sao thì làm lại đơn đó.

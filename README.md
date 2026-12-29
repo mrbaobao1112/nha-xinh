@@ -30,6 +30,18 @@ Bấm **Nhận đơn** ở màn hình chính để mở bảng, chia ba mức Nh
 
 Ở bảng nhận đơn: 1 đến 3 nhận đơn, Tab đổi mức, K đón khách lạ, Esc về màn hình chính. Lúc xem tổng kết, R làm lại đơn vừa rồi.
 
+## Thuê thợ
+
+Lúc xây tay, bấm **G** (nút hình thợ) để thuê. Mỗi đơn thuê được một thợ khuân ván và một thợ đóng búa, mỗi loại có thợ thường và thợ giỏi. Trả một lần cho cả đơn, tiền lấy từ ví của bạn. Bảng thuê thợ mở thì đồng hồ dừng.
+
+- Thợ làm theo bản vẽ. Có thể giao riêng sàn, tường, cửa hoặc đồ đạc, cho từng thợ nghỉ tay, hoặc bấm **H** cho tất cả nghỉ.
+- Có thợ đóng búa thì bạn chỉ cần đặt ván. Chỉ có thợ khuân ván thì ván thợ đặt chờ bạn đóng, tối đa khoảng 12 tấm.
+- Thợ tự tránh sang bên khi bạn đi tới. Thuê thợ thì nhanh hơn nhưng phần lời ít hơn.
+
+## Nhà của mình
+
+Bấm **H** ở màn hình chính. Mua đất (8, 10 hoặc 14 ô mỗi cạnh), tự vẽ ở bàn vẽ (chưa tốn tiền), rồi ra xây. Vật liệu và nội thất trừ thẳng vào ví, gỡ ra thì được hoàn đủ. Không giới hạn giờ, hết tiền thì đi làm đơn rồi về xây tiếp. Bấm T để về bàn vẽ, V để ngắm và vào tham quan. Có thể mở rộng đất và thuê thợ cho nhà mình (giá theo số món còn phải làm).
+
 ## Điều khiển
 
 Chơi máy tính thì mỗi nút có ghi sẵn phím tắt. Trên điện thoại không hiện phím.
@@ -42,6 +54,7 @@ Chơi máy tính thì mỗi nút có ghi sẵn phím tắt. Trên điện thoạ
 | Xoay món đang cầm, gỡ, cất | R, X, Q |
 | Bản vẽ to, ghim bản nhỏ, đổi tầng trên bản vẽ | B, N, Tab |
 | Ngắm nhà từ ngoài, ngày và đêm | V, L |
+| Thuê và giao việc cho thợ, cho thợ nghỉ | G, H |
 | Nộp nhà, tạm dừng | Enter, P hoặc Esc |
 
 | Ở bàn vẽ | Phím |
@@ -64,7 +77,7 @@ Trên điện thoại (xoay ngang): cần đi bên trái, kéo bên phải để
 
 ## Hình ảnh
 
-Căn nhà, đồ đạc và khu vườn là hình 3D mềm, vẽ ngay trên trình duyệt (`world3d.js`). Phần xây tay nằm trong `craft.js`: thêm một kiểu mái là thêm một dòng vào danh sách `ROOFS` và một hàm vẽ vào `ROOFER`. Ví tiền, tiền công và bảng nhận đơn nằm trong `wallet.js`; thêm đơn mới thì thêm vào cuối `ORDERS` và `PLAN_ROWS` trong `index.html`, cùng các số `budget`, `time`, `fee`, `rep` (đơn lớn có thêm `deposit`) trong `config.js`. Các nút, bảng và bản vẽ nằm trong `ui.js` và `ui.css`. Trình duyệt không có WebGL thì game tự dùng hình phẳng và đặt đồ từ trên xuống (thử bằng `?flat=1`).
+Căn nhà, đồ đạc và khu vườn là hình 3D mềm, vẽ ngay trên trình duyệt (`world3d.js`). Phần xây tay nằm trong `craft.js`: thêm một kiểu mái là thêm một dòng vào danh sách `ROOFS` và một hàm vẽ vào `ROOFER`. Ví tiền, tiền công và bảng nhận đơn nằm trong `wallet.js`, thợ nằm trong `crew.js`, đất và nhà của mình nằm trong `home.js`; thêm đơn mới thì thêm vào cuối `ORDERS` và `PLAN_ROWS` trong `index.html`, cùng các số `budget`, `time`, `fee`, `rep` (đơn lớn có thêm `deposit`) trong `config.js`. Các nút, bảng và bản vẽ nằm trong `ui.js` và `ui.css`. Trình duyệt không có WebGL thì game tự dùng hình phẳng và đặt đồ từ trên xuống (thử bằng `?flat=1`).
 
 ## Chỉnh số liệu
 
