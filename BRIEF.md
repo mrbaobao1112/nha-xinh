@@ -25,7 +25,7 @@ After play: "Hiện tại sử dụng điện thoại vào thì cái UI chọn c
 After play: "nên chơi chỉ chế độ xây tay lúc xây có thể mở bản thiết kế ra nhìn để xây tiếp có vẻ sẽ hay hơn"
 After play: "mái chắc sẽ phải chọn được phong cách để xây chứ"
 After play: "ở chế độ chơi bằng máy tính e thêm cho a mấy cái nút phím tắt nhưu trước ấy"
-Later, not built: "lúc đầu sẽ làm những đơn đơn giản để kiếm tiền => khi đã có tiền nhận đơn lớn => nếu cần thiết thì thuê nhân công => tiền đó có thể để thuê nhận công hoặc là tự xây ngôi nhà của chính mình"
+Built up to the large jobs; workers and a house of one's own come next: "lúc đầu sẽ làm những đơn đơn giản để kiếm tiền => khi đã có tiền nhận đơn lớn => nếu cần thiết thì thuê nhân công => tiền đó có thể để thuê nhận công hoặc là tự xây ngôi nhà của chính mình"
 
 **Pitch:** Bạn nhận đơn của khách, dựng nhà hiện đại trên một mảnh đất nhỏ trong thời gian và ngân sách có hạn, rồi nhìn họ chấm điểm cho căn nhà. *(inferred (strong))*
 
@@ -82,6 +82,7 @@ Màn hình mở thẳng vào một mảnh đất trống. Thẻ khách hiện l�
 - [x] Tham quan ban đêm: phím L hoặc nút Ban đêm, trời sao, trăng khuyết, đèn phòng sáng hơn, cửa sổ sáng vàng nhìn từ ngoài
 - [x] Khách lạ (phím K): đơn ngẫu nhiên nối tiếp, không bản vẽ, mỗi khách một tình huống (giá gỗ tăng, đồ nội thất giảm giá, gấp giờ, giới hạn ô sàn, sơn nhiều tường); 0 sao là hết lượt, có kỷ lục và lưu riêng
 - [x] Xây tay là cách chơi chính (`craft.js`): đống ván, thùng đồ, nút lớn tự đổi, bản vẽ to và bản ghim, tầng 2, bước chọn mái, bàn vẽ cho Khách lạ và Xây tự do, hướng dẫn ở đơn đầu
+- [x] Ví tiền, tiền công, uy tín, bảng nhận đơn Nhỏ, Vừa, Lớn, 5 đơn mới (3 đơn lớn 2 tầng có đặt cọc) và bảng tổng kết thu chi (`wallet.js`)
 
 ## Your systems
 - đơn của khách · in the slice

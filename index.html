@@ -7,6 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Nhà Xinh</title>
+<meta name="claude:search" content="Game xây nhà 3D bằng tiếng Việt. Người chơi nhận đơn của khách, tự tay dựng sàn, tường, cửa và bày đồ theo bản vẽ ở góc nhìn thứ nhất, kiếm tiền công và uy tín để mở đơn lớn 2 tầng. A cozy first-person house building game with a wallet and a job board.">
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
@@ -20,6 +21,7 @@
 <script src="assets/ceiling.js"></script>
 <script src="world3d.js"></script>
 <script src="craft.js"></script>
+<script src="wallet.js"></script>
 <script src="ui.js"></script>
 <script>
 'use strict';
@@ -162,7 +164,6 @@ function star(cx, cy, r, fill) {
   ctx.closePath(); ctx.fillStyle = fill ? COL.gold : 'rgba(120,100,100,0.22)'; ctx.fill();
   ctx.strokeStyle = fill ? '#c98512' : 'rgba(120,100,100,0.5)'; ctx.lineWidth = 2; ctx.stroke();
 }
-const money = n => Math.round(n).toLocaleString('vi-VN');
 const clockText = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 // ---- The isometric view ------------------------------------------------------------------
@@ -465,19 +466,29 @@ function analyze(S) { // rooms, doors, windows and what stands inside a room
   }
   S._an = an; S._anRev = S.rev; return an;
 }
-const ORDERS = [
-  { name: 'Studio cho chị Lan', say: 'Em cần hai phòng gọn gàng, có cửa sổ lớn để đón nắng, và một chiếc giường. Em gửi bản vẽ kèm theo (bấm B).',
+const ORDERS = [ // tier: S, M or L on the job board; hard: 1 to 5. New jobs go at the end: saves and stars know a job by its place here
+  { name: 'Studio cho chị Lan', tier: 'S', hard: 1, brief: '2 phòng, cửa sổ lớn, giường', say: 'Em cần hai phòng gọn gàng, có cửa sổ lớn để đón nắng, và một chiếc giường. Em gửi bản vẽ kèm theo (bấm B).',
     need: { rooms: 2, door: 1, bigwin: 1, bed: 1 } },
-  { name: 'Tổ ấm đôi vợ chồng', say: 'Nhà cho hai vợ chồng: hai phòng, giường, sofa, bàn và hai chậu cây cho tươi. Có bản vẽ (bấm B).',
+  { name: 'Tổ ấm đôi vợ chồng', tier: 'S', hard: 2, brief: '2 phòng, sofa, bàn, 2 chậu cây', say: 'Nhà cho hai vợ chồng: hai phòng, giường, sofa, bàn và hai chậu cây cho tươi. Có bản vẽ (bấm B).',
     need: { rooms: 2, door: 1, bigwin: 1, bed: 1, sofa: 1, table: 1, plant: 2 } },
-  { name: 'Nhà đầy nắng của anh Minh', say: 'Anh thích nắng: 2 cửa sổ lớn, đèn, sơn ít nhất 4 mặt tường (bấm G, hoặc T để vào nhà sơn). Có bản vẽ.',
+  { name: 'Nhà đầy nắng của anh Minh', tier: 'M', hard: 2, brief: '2 cửa sổ lớn, sơn 4 mặt tường', say: 'Anh thích nắng: 2 cửa sổ lớn, đèn, sơn ít nhất 4 mặt tường (bấm G, hoặc T để vào nhà sơn). Có bản vẽ.',
     need: { rooms: 2, door: 1, bigwin: 2, bed: 1, sofa: 1, table: 1, lamp: 1, plant: 2, paint: 4 } },
-  { name: 'Nhà 2 tầng nhà anh Hải', levels: 2, say: 'Gia đình em cần nhà 2 tầng: dưới có góc bếp, sofa, bàn, cầu thang; trên có phòng ngủ. Có bản vẽ (Tab đổi tầng).',
+  { name: 'Nhà 2 tầng nhà anh Hải', tier: 'M', hard: 3, brief: '2 tầng, góc bếp, phòng ngủ trên lầu', levels: 2, say: 'Gia đình em cần nhà 2 tầng: dưới có góc bếp, sofa, bàn, cầu thang; trên có phòng ngủ. Có bản vẽ (Tab đổi tầng).',
     need: { rooms: 1, rooms2: 1, door: 1, bigwin: 2, bed: 1, sofa: 1, table: 1, lamp: 1, stairs: 1, kitchen: 1 } },
+  { name: 'Phòng trọ của bạn Tú', tier: 'S', hard: 1, brief: '1 phòng, giường, tủ áo, đèn', say: 'Mình mới đi làm nên chỉ cần một phòng nhỏ: giường, tủ áo và một cây đèn. Có bản vẽ (bấm B).',
+    need: { rooms: 1, door: 1, bigwin: 1, bed: 1, wardrobe: 1, lamp: 1 } },
+  { name: 'Nhà vườn của cô Sáu', tier: 'M', hard: 3, brief: '3 phòng, góc bếp, phòng tắm', say: 'Cô về vườn ở cho khoẻ. Cần ba phòng, có góc bếp và phòng tắm đàng hoàng. Có bản vẽ (bấm B).',
+    need: { rooms: 3, door: 1, bigwin: 2, bed: 1, sofa: 1, table: 1, plant: 1, wardrobe: 1, kitchen: 1, bath: 1 } },
+  { name: 'Nhà ba thế hệ của bác Tám', tier: 'L', hard: 4, brief: '2 tầng, 6 phòng, 3 giường', levels: 2, match: 80, say: 'Nhà bác ông bà, con cháu ở chung: dưới có bếp, phòng tắm và phòng cho ông bà, trên hai phòng ngủ. Có bản vẽ (Tab đổi tầng).',
+    need: { rooms: 3, rooms2: 3, door: 1, bigwin: 4, stairs: 1, kitchen: 1, bath: 1, bed: 3, sofa: 2, table: 1, tv: 1, wardrobe: 3 } },
+  { name: 'Biệt thự vườn của anh Phúc', tier: 'L', hard: 5, brief: '2 tầng lệch khối, bếp riêng, sơn 8 mặt', levels: 2, match: 85, say: 'Anh muốn căn nhà có tầng trên lùi vào, bếp riêng, thật nhiều cửa kính và sơn màu 8 mặt tường. Có bản vẽ (Tab đổi tầng).',
+    need: { rooms: 3, rooms2: 3, door: 1, bigwin: 6, stairs: 1, kitchen: 1, bath: 1, fridge: 1, bed: 2, sofa: 1, table: 1, tv: 1, bookshelf: 2, paint: 8 } },
+  { name: 'Nhà nghỉ mini của cô Ngọc', tier: 'L', hard: 5, brief: '2 tầng, 8 phòng, 4 giường, sơn 10 mặt', levels: 2, match: 90, say: 'Cô mở nhà nghỉ nhỏ: tám phòng, bốn giường, phòng nào cũng sáng, sơn 10 mặt tường cho tươi. Có bản vẽ (Tab đổi tầng).',
+    need: { rooms: 4, rooms2: 4, door: 1, bigwin: 7, stairs: 1, kitchen: 1, bath: 1, fridge: 1, bed: 4, sofa: 1, table: 1, wardrobe: 4, lamp: 2, paint: 10 } },
 ];
 // ---- Passing clients: an endless run of orders drawn by chance, with no drawing to follow and one condition each.
 const GUEST = { job: null }; // the client of the moment
-const GUEST_I = ORDERS.length; // passing clients stand after the fixed orders
+const GUEST_I = 99; // passing clients stand after any fixed order
 const jobAt = i => ORDERS[i] || GUEST.job;
 const budgetAt = i => i < GUEST_I ? tune['budget' + (i + 1)] : GUEST.job.budget, timeAt = i => i < GUEST_I ? tune['time' + (i + 1)] : GUEST.job.time;
 const GUEST_NAMES = ['Chú Tư', 'Cô Hạnh', 'Bác Tám', 'Chị Mai', 'Anh Dũng', 'Cô Thảo', 'Bác Sáu', 'Chị Ngọc', 'Anh Phúc', 'Chú Bình', 'Cô Yến', 'Bác Hòa'];
@@ -517,10 +528,27 @@ const PLAN_ROWS = [ // per order: one drawing for each floor
   [['          ', '          ', '          ', '  ##W#### ', '  #Bp#T+# ', '  #+.D.lW ', '  #p.#S+# ', '  #D##### ', '          ', '          ']],
   [['          ', '          ', '          ', '  ####### ', '  #T+K+.# ', '  #.Z+.kW ', '  #S+..+# ', '  ###D### ', '          ', '          '],
    ['          ', '          ', '          ', '  ##W#### ', '  #....B# ', '  #.  .+W ', '  #l....# ', '  ###w### ', '          ', '          ']],
+  // from here on the furniture stands in a list: piece, x, y of its first tile, and its turn (its back to 0 north, 1 east, 2 south, 3 west)
+  [{ rows: ['', '', '', '  #####', '  #...#', '  #...W', '  #...#', '  ##D##'], put: [['bed', 3, 4, 0], ['wardrobe', 5, 4, 0], ['lamp', 5, 6, 0]] }],
+  [{ rows: ['', '##W###w###', '#....#...#', '#....D...#', '#....#####', 'W....D...#', '#....#...#', '##D#######'],
+    put: [['stove', 3, 2, 0], ['sink', 1, 2, 3], ['table', 2, 4, 0], ['sofa', 3, 6, 2], ['plant', 1, 6, 0], ['tub', 7, 2, 0], ['basin', 6, 2, 0], ['toilet', 8, 3, 1], ['bed', 8, 5, 0], ['wardrobe', 6, 6, 2]] }],
+  [{ rows: ['', '##W###w###', '#....#...#', '#....D...#', '#....#####', 'W....D...#', '#....#...#', '##D####W##'],
+    put: [['stairs', 2, 4, 3], ['stove', 3, 2, 0], ['sink', 1, 2, 3], ['sofa', 1, 5, 3], ['table', 3, 6, 0], ['tub', 7, 2, 0], ['basin', 6, 2, 0], ['toilet', 8, 3, 1], ['bed', 8, 5, 0], ['wardrobe', 6, 6, 2]] },
+  { rows: ['', '##W####W##', '#....#...#', '#....D...#', '#.  .#####', '#....D...#', '#....#...#', '##w####w##'],
+    put: [['sofa', 3, 2, 0], ['tv', 3, 6, 2], ['plant', 1, 2, 0], ['bed', 8, 2, 0], ['wardrobe', 6, 2, 0], ['bed', 8, 5, 0], ['wardrobe', 6, 6, 2]] }],
+  [{ rows: ['##W###w###', '#....#...#', '#....D...#', '#....#...#', '#....#####', 'W....D...W', '#....#...#', '#....#...#', '##D####W##'],
+    put: [['stairs', 2, 3, 3], ['bookshelf', 3, 1, 0], ['lamp', 1, 1, 0], ['plant', 1, 4, 0], ['sofa', 1, 5, 3], ['tv', 4, 6, 1], ['table', 2, 5, 1], ['stove', 7, 1, 0], ['sink', 8, 2, 1], ['fridge', 6, 3, 2], ['bed', 8, 5, 0]] },
+  { rows: ['##W####w##', '#....#...#', '#....D...#', '#.  .#...#', '#....#####', '###D##', 'W....#', '#....#', '##W###'],
+    put: [['bookshelf', 4, 1, 0], ['plant', 1, 1, 0], ['tub', 7, 1, 0], ['basin', 6, 1, 0], ['toilet', 8, 3, 1], ['bed', 1, 6, 0], ['lamp', 2, 6, 0]] }],
+  [{ rows: ['##W###w###', '#....#...#', '#....D...#', '#....#...#', '###D######', '#....D...W', '#....#...#', '#....#...#', '##D####W##'],
+    put: [['stairs', 2, 6, 3], ['stove', 3, 1, 0], ['sink', 1, 1, 3], ['table', 1, 3, 0], ['fridge', 2, 1, 0], ['tub', 7, 1, 0], ['basin', 6, 1, 0], ['toilet', 8, 3, 1], ['sofa', 1, 5, 0], ['plant', 1, 7, 0], ['bed', 8, 5, 0], ['wardrobe', 6, 7, 2]] },
+  { rows: ['##W####W##', '#....#...#', '#....D...#', '#....#...#', '###D######', '#....D...W', '#.  .#...#', '#....#...#', '##W####W##'],
+    put: [['bed', 1, 1, 0], ['wardrobe', 4, 1, 0], ['lamp', 2, 1, 0], ['bed', 8, 1, 0], ['wardrobe', 6, 3, 2], ['bed', 8, 5, 0], ['wardrobe', 6, 7, 2], ['lamp', 4, 7, 0], ['plant', 1, 7, 0]] }],
 ];
 const PLAN_STRUCT = { '#': 'wall', D: 'door', w: 'window', W: 'bigwindow' };
 const PLAN_OBJ = { B: 'bed', S: 'sofa', T: 'table', p: 'plant', l: 'lamp', Z: 'stairs', K: 'stove', k: 'sink' }, PLAN_TURN = { Z: 3, k: 1 };
-function parsePlan(rows) {
+function parsePlan(plan) {
+  const rows = plan.rows || plan;
   const P = { struct: new Array(N * N).fill(''), ground: new Uint8Array(N * N), obj: new Array(N * N).fill(null), total: 0 };
   rows.forEach((row, y) => [...row].forEach((c, x) => {
     const i = (y + LOT_OFF) * N + x + LOT_OFF;
@@ -528,6 +556,7 @@ function parsePlan(rows) {
     else if (c === '.' || c === '+' || PLAN_OBJ[c]) P.ground[i] = 1;
     if (PLAN_OBJ[c]) P.obj[i] = { t: PLAN_OBJ[c], r: PLAN_TURN[c] || 0 };
   }));
+  (plan.put || []).forEach(([t, x, y, r]) => { P.obj[(y + LOT_OFF) * N + x + LOT_OFF] = { t, r }; });
   for (let i = 0; i < N * N; i++) P.total += (P.struct[i] ? 1 : 0) + P.ground[i] + (P.obj[i] ? 1 : 0);
   return P;
 }
@@ -563,7 +592,7 @@ function checklist(B0, B1, oi) {
   const st = houseStats(B0, B1), need = jobAt(oi).need;
   const L = REQ_DEF.filter(([k]) => need[k]).map(([k, label]) => ({ k, label, have: st[k], need: need[k], ok: st[k] >= need[k] }));
   if (need.small) { const f = B0.ground.reduce((a, b) => a + b, 0) + B1.ground.reduce((a, b) => a + b, 0); L.push({ k: 'small', label: 'Số ô sàn tối đa', have: f, need: need.small, ok: st.rooms > 0 && f <= need.small, max: true }); }
-  if (PLANS[oi]) { const pct = planMatch([B0, B1], PLANS[oi]); L.push({ k: 'plan', label: 'Khớp bản vẽ', have: pct, need: tune.plan_match, ok: pct >= tune.plan_match, pct: true }); }
+  if (PLANS[oi]) { const pct = planMatch([B0, B1], PLANS[oi]); L.push({ k: 'plan', label: 'Khớp bản vẽ', have: pct, need: jobAt(oi).match || tune.plan_match, ok: pct >= (jobAt(oi).match || tune.plan_match), pct: true }); }
   return L;
 }
 function grade(B0, B1, oi, budget) {
@@ -611,7 +640,7 @@ function wishUpdate(dt) { // runs with the order's clock
     const plan = s.ck && s.ck.find(l => l.k === 'plan');
     if (s.timeLeft <= tune.wish_time || !((plan && plan.have >= tune.wish_at) || s.timeLeft < total * 0.6)) return;
     if (s.tour && !(analyze(s.b).rooms + analyze(s.b2).rooms)) return; // by hand: only once there is a room to put it in
-    const pool = wishPool(s.order, GUEST.job).filter(t => !wishHave(s, t) && afford(unit(t)) && (!s.tour || siteRoom(s.tour.craft, t)));
+    const pool = wishPool(s.order, jobAt(s.order)).filter(t => !wishHave(s, t) && afford(unit(t)) && (!s.tour || siteRoom(s.tour.craft, t)));
     if (!pool.length) return;
     s.wish = { t: pool[Math.floor(rng() * pool.length)], left: tune.wish_time, st: 'open' };
     sfx.ring(); if (!s.tour) toast('Khách gọi điện: nhờ thêm ' + PIECE[s.wish.t].name.toLowerCase()); s.msgT = 3; events.push({ type: 'wish', t: s.wish.t });
@@ -886,7 +915,7 @@ function fpBuild(S0, S1) { // the house as 3D floors; also the boxes the visitor
   const site = state && state.tour && state.tour.craft; if (site) siteFresh(site); // on the lot: how far the house is decides its slab and roof
   const g = FP.world; for (const m of g.children) if (m.userData.joined) m.geometry.dispose(); while (g.children.length) g.remove(g.children[0]);
   FP.doors = []; FP.roomLights = []; FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.openMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0; FP.tops = [];
-  const up = hasUpper(S1); FP.ground1 = site && site.deck && !siteRoofed(site) ? site.deck : up ? S1.ground : new Uint8Array(N * N);
+  const up = hasUpper(S1); FP.ground1 = site && site.deck && !siteRoofed(site) ? site.deck : up ? S1.ground.map((g, i) => g || (S1.struct[i] === 'door' && [1, -1, N, -N].some(d => S1.ground[i + d]) ? 1 : 0)) : new Uint8Array(N * N); // a doorway upstairs can be stood in too
   fpLevel(g, S0, 0, up ? S1 : null, S0);
   if (up) fpLevel(g, S1, 1, null, S0);
   if (up || (site && site.deck)) for (const st of FP.stairs) { // upstairs a rail runs round the opening, except where the stairs arrive
@@ -1367,9 +1396,9 @@ function saveNow() {
   const rec = { v: SAVE_V, mode: s.mode, order: s.order, stars: cleanStars(s.stars), tries: s.tries };
   if (s.run) rec.run = s.run; // a run of passing clients: its seed brings the same client back
   if (scene === 'results') rec.done = true;
-  else if (scene === 'review') { // the client has graded: what is left is the next order, or this one again from an empty lot
+  else if (scene === 'review') { // the client has graded and paid
     if (s.run) rec.done = s.review.stars < 1; // the count already went up: next is the next client, or the end of the run
-    else if (s.review.stars >= 1) { if (s.order < ORDERS.length - 1) rec.order++; else rec.done = true; }
+    else rec.done = true; // paid and closed: the next job comes from the board
   } else {
     const [A0, A1] = builtOf(s), B0 = snap(A0), B1 = snap(A1), t = s.drawing ? null : s.tour, d = t && t.drop;
     if (d) { const B = d.lv ? B1 : B0; if (!B.obj[d.i] && !B.struct[d.i]) B.obj[d.i] = { t: d.t, r: d.r, on: d.on }; } // in the air: it lands
@@ -1394,15 +1423,15 @@ function autoSave(was) { // after every step: at once when the scene changes, wi
 function readSave(mode) { // the saved game, checked and ready to play; null when there is none, or it is damaged or from another version
   const d = store(SAVE_KEY[mode]);
   try {
-    if (!d || d.v !== SAVE_V || d.mode !== mode || !(mode === 'guest' ? d.order === GUEST_I : isInt(d.order, 0, ORDERS.length - 1))) return null;
+    if (!d || d.v !== SAVE_V || d.mode !== mode || !(mode === 'guest' ? isInt(d.order, 0, GUEST_I) : isInt(d.order, 0, ORDERS.length - 1))) return null;
     const run = mode === 'guest' ? d.run : null; if (mode === 'guest' && (d.done === true || !run || !isInt(run.seed, 0, 0xffffffff) || !isInt(run.n, 0, 1e5) || !isInt(run.stars, 0, 3e5))) return null;
     const job = run ? guestJob(run.seed, run.n) : ORDERS[d.order], time = run ? job.time : timeAt(d.order);
-    const R = { mode, order: d.order, stars: cleanStars(d.stars), tries: isInt(d.tries, 0, 1e6) ? d.tries : 0, done: d.done === true, night: d.night === true, time, name: job.name };
+    const R = { mode, order: run ? GUEST_I : d.order, stars: cleanStars(d.stars), tries: isInt(d.tries, 0, 1e6) ? d.tries : 0, done: d.done === true, night: d.night === true, time, name: job.name };
     if (run) R.run = { seed: run.seed, n: run.n, stars: run.stars };
     if (d.b) {
       if (!Number.isFinite(d.timeLeft)) return null;
       const old = (run ? job.was : OLD_TIME[d.order]) / time; // a house from before hand building had a shorter clock: what was left grows with it
-      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.hand ? d.timeLeft : d.timeLeft / Math.min(1, old), 1, time), lvl: d.lvl === 1 && (mode === 'free' || job.levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0, wish: mode !== 'free' ? readWish(d.wish, wishPool(d.order, job)) : null });
+      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.hand ? d.timeLeft : d.timeLeft / Math.min(1, old), 1, time), lvl: d.lvl === 1 && (mode === 'free' || job.levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0, wish: mode !== 'free' ? readWish(d.wish, wishPool(run ? GUEST_I : d.order, job)) : null });
       if (ROOFS.some(r => r.k === d.roof)) R.roof = d.roof; const q = d.spot;
       if (q && [q.x, q.z, q.yaw].every(Number.isFinite) && q.x > 0 && q.z > 0 && q.x < N && q.z < N) R.spot = { x: q.x, z: q.z, yaw: q.yaw, lv: q.lv === 1 ? 1 : 0 };
       if (mode !== 'orders') { R.plan = Array.isArray(d.plan) ? [0, 1].map(lv => unpackBoard(d.plan[lv], lv)) : [snap(R.b), snap(R.b2)]; R.draft = d.draft === true || !Array.isArray(d.plan); } // an old house is its own drawing: add to it at the table, then build by hand
@@ -1415,7 +1444,7 @@ const readBest = () => { const d = store(BEST_KEY); return cleanStars(d && d.v =
 function keepBest(i, n) { const b = readBest(); if (n <= b[i]) return false; b[i] = n; store(BEST_KEY, { v: SAVE_V, stars: b, guest: readRun() }); return saveOk; }
 function readRun() { const d = store(BEST_KEY), g = d && d.v === SAVE_V && d.guest; return g && isInt(g.n, 0, 1e5) && isInt(g.stars, 0, 3e5) ? { n: g.n, stars: g.stars } : { n: 0, stars: 0 }; } // the longest run of passing clients
 function keepRun(r) { const b = readRun(); if (r.n < b.n || (r.n === b.n && r.stars <= b.stars)) return false; store(BEST_KEY, { v: SAVE_V, stars: readBest(), guest: { n: r.n, stars: r.stars } }); return SAVE_ON && saveOk; }
-function newGame(mode, i) { reset(mode); startOrder(i); openLot(); state.live = true; saveNow(); }
+function newGame(mode, i) { if (mode === 'orders') dropJob(); reset(mode); if (mode === 'orders') payDeposit(i); startOrder(i); openLot(); state.live = true; saveNow(); }
 function askNew(mode, i) { // a new game writes over the saved one of the same mode, so ask when there is something to lose
   const R = state.saves[mode]; if (R && !R.done) state.ask = { mode, order: i }; else newGame(mode, i);
 }
@@ -1427,7 +1456,7 @@ function resume(mode) { // back to the saved game, paused so that the clock wait
   if (!R.done) openLot(); s.live = true; scene = R.done ? 'results' : 'pause'; saveNow();
 }
 function goTitle() { saveNow(); if (state.tour) endTour(); reset(); } // the house stays in its slot
-const saveLine = R => R.mode === 'free' ? 'Nhà xây tự do' : R.run ? `Khách thứ ${R.run.n + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao` : R.done ? `Đã xong ${ORDERS.length} đơn · ${R.score} sao` : `Đơn ${R.order + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao`;
+const saveLine = R => R.mode === 'free' ? 'Nhà xây tự do' : R.run ? `Khách thứ ${R.run.n + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao` : `${R.name} · còn ${clockText(R.b ? R.timeLeft : R.time)}`;
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 
@@ -1446,7 +1475,7 @@ function startOrder(i) {
 function reset(mode = 'orders') {
   seed = Number(params.get('seed')) || (SAVE_ON ? Date.now() >>> 0 : CONFIG.seed); // a player gets a new draw each game, a check the same one
   state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, live: false, sel: null, drag: null, view: null, spin: 0, tab: 0, reqOpen: null, how: false, palAll: false, pin: false, run: mode === 'guest' ? { seed: Math.floor(rng() * 0x100000000), n: 0, stars: 0 } : null, bestRun: readRun(), night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free'), guest: readSave('guest') }, best: readBest() }; // live: a game is being played, so it is saved
-  startOrder(0); scene = 'title';
+  minePurse(state.saves.orders); startOrder(0); scene = 'title';
 }
 function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
 const spentAll = s => spent(s.b) + spent(s.b2);
@@ -1631,8 +1660,8 @@ function submit(timeUp) {
   s.review = { ...g, board: { b0: snap(s.b), b1: snap(s.b2) }, timeUp, wish: s.wish && { t: s.wish.t, ok: wishPaid(s) }, budget: s.budget, spent: spentAll(s), order: s.order };
   if (s.run) { if (g.stars >= 1) { s.run.n++; s.run.stars += g.stars; s.score = s.run.stars; } }
   else if (g.stars >= 1) { s.stars[s.order] = g.stars; s.score = s.stars.reduce((a, b) => a + (b || 0), 0); }
-  s.review.record = s.run ? keepRun(s.run) : keepBest(s.order, g.stars);
-  s.rt = 0; s.shown = 0; s.stroke = null; scene = 'review'; sfx.done();
+  s.bestWas = s.run ? 0 : readBest()[s.order]; s.review.record = s.run ? keepRun(s.run) : keepBest(s.order, g.stars);
+  s.review.pay = settle(s, g); s.tally = false; s.rt = 0; s.shown = 0; s.stroke = null; scene = 'review'; sfx.done();
   events.push({ type: 'submit', order: s.order, stars: g.stars });
 }
 function pickTile(mx, my) { // the tile under a point, on the floor being edited
@@ -1705,7 +1734,7 @@ joy.addEventListener('pointermove', e => { e.stopPropagation(); if (e.pointerId 
 const joyEnd = e => { e.stopPropagation(); if (e.pointerId !== joyId) return; joyId = null; JOY.x = JOY.y = 0; knob.style.transform = ''; };
 joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
 
-function tcCtx() { return scene === 'play' ? (state.tour ? state.tour.craft ? 'site' : 'tour' : 'build') : scene === 'title' && state.ask ? 'ask' : scene; }
+function tcCtx() { return scene === 'play' ? (state.tour ? state.tour.craft ? 'site' : 'tour' : 'build') : (scene === 'title' || scene === 'jobs') && state.ask ? 'ask' : scene; }
 function touchSync() { // which buttons are on screen for what the game is showing now
   const c = tcCtx();
   for (const b of tcBtns) {
@@ -1767,7 +1796,7 @@ function touchEnd(e) {
 addEventListener('pointerup', touchEnd, true); addEventListener('pointercancel', touchEnd, true);
 addEventListener('click', e => { if (lastType === 'touch' && !onUI(e.target)) e.stopPropagation(); }, true); // the tap was handled on release
 
-const nextLabel = g => state.run ? (g.stars >= 1 ? 'Đón khách tiếp theo' : 'Xem kết quả') : g.stars >= 1 ? (g.order < ORDERS.length - 1 ? 'Nhận đơn tiếp theo' : 'Xem kết quả') : 'Làm lại đơn này';
+const nextLabel = g => !state.tally ? 'Xem tiền công' : state.run ? (g.stars >= 1 ? 'Đón khách tiếp theo' : 'Xem kết quả') : 'Về bảng nhận đơn';
 // ---- HUD -----------------------------------------------------------------------------------
 function toastBox(msg, y) { // a short notice that is as wide as its words
   ctx.font = `700 17px ${FONT}`; const w = Math.min(W - 40, ctx.measureText(msg).width + 44);
@@ -1806,22 +1835,22 @@ const scenes = {
     update(dt) {
       state.t += dt;
       const s = state;
-      if (s.ask) {
-        if (pressed('KeyC')) resume(s.ask.mode); else if (pressed('KeyN')) newGame(s.ask.mode, s.ask.order); else if (pressed('Escape')) s.ask = null;
-        return;
-      }
-      if (pressed('KeyC') && s.saves.orders) resume('orders');
+      if (askKeys()) return;
+      if (pressed('KeyC') && s.saves.orders && !s.saves.orders.done) resume('orders');
       else if (pressed('KeyV') && s.saves.free) resume('free');
       else if (pressed('KeyJ') && s.saves.guest) resume('guest');
       else if (pressed('KeyF')) askNew('free', 0);
       else if (pressed('KeyK')) askNew('guest', GUEST_I);
-      else if (pressed('Enter') || pressed('Space')) askNew('orders', 0);
-      else for (const [k, i] of [['Digit2', 1], ['Digit3', 2], ['Digit4', 3]]) if (pressed(k)) { askNew('orders', i); break; }
+      else if (pressed('Enter') || pressed('Space')) openBoard();
     },
     draw() {
       if (house3(...SHOW, { light: 'dusk', fitW: W * 0.5, fitH: 520, panX: W * 0.22, cy: H * 0.52, glowT: state.t - 0.5 })) return;
       drawBackground(); V = { ox: W * 0.7, oy: 190, z: 0.95 * 10 / N, cam: 0 }; drawWorld(DEMO, { lift: 1, glowT: state.t - 0.5 });
     },
+  },
+  jobs: { // the board of jobs (wallet.js)
+    update(dt) { boardUpdate(dt); },
+    draw() { if (!house3(...SHOW, { light: 'dusk', fitW: W, fitH: 560, glowT: 9 })) drawBackground(); },
   },
   play: {
     update(dt) {
@@ -1958,11 +1987,11 @@ const scenes = {
       const s = state; s.rt += dt;
       const g = s.review, shown = clamp(Math.floor((s.rt - 1.5) / 0.5) + 1, 0, g.stars);
       if (shown > s.shown) { sfx.star(shown - 1); s.shown = shown; }
+      if (s.tally && !s.run && pressed('KeyR') && !jobGate(g.order)) { newGame('orders', g.order); return; }
       if (s.rt > 1.2 && (pressed('Enter') || pressed('Space'))) {
-        if (s.run) { if (g.stars >= 1) { startOrder(GUEST_I); openLot(); } else scene = 'results'; }
-        else if (g.stars >= 1) {
-          if (s.order < ORDERS.length - 1) { startOrder(s.order + 1); openLot(); } else scene = 'results';
-        } else { s.tries++; startOrder(s.order); openLot(); }
+        if (!s.tally) { s.tally = true; sfx.tick(); }
+        else if (!s.run) goBoard();
+        else if (g.stars >= 1) { startOrder(GUEST_I); openLot(); } else scene = 'results';
       }
     },
     draw() {
@@ -1972,7 +2001,7 @@ const scenes = {
     },
   },
   results: {
-    update() { if (pressed('Enter')) newGame(state.run ? 'guest' : 'orders', state.run ? GUEST_I : 0); else if (pressed('KeyT')) goTitle(); },
+    update() { if (pressed('Enter')) newGame('guest', GUEST_I); else if (pressed('KeyT')) goTitle(); },
     draw() {
       if (!house3(...SHOW, { light: 'night', fitW: W, fitH: 560, glowT: 9 })) drawBackground();
     },

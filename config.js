@@ -7,7 +7,7 @@ window.CONFIG = {
   seed: 1, // every gameplay random call reads rng(), seeded from ?seed= in the address; a check (?manual=1) uses this one, a player gets a new seed each game
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
 
-  // Prices of one piece (coins)
+  // Prices of one piece. One unit of money anywhere in this file is 10.000 đồng (DONG in wallet.js)
   cost_floor:     { value: 40,  min: 0, max: 500, step: 5 },
   cost_wall:      { value: 100, min: 0, max: 500, step: 5 },
   cost_door:      { value: 150, min: 0, max: 600, step: 5 },
@@ -33,7 +33,7 @@ window.CONFIG = {
   cost_toilet:    { value: 200, min: 0, max: 1000, step: 10 },
   cost_basin:     { value: 220, min: 0, max: 1000, step: 10 },
 
-  // The three orders: budget in coins, time in seconds
+  // The jobs: the client's building budget, and the time in seconds
   budget1: { value: 5000, min: 1000, max: 12000, step: 100 },
   budget2: { value: 4300, min: 1000, max: 12000, step: 100 },
   budget3: { value: 4700, min: 1000, max: 12000, step: 100 },
@@ -42,6 +42,44 @@ window.CONFIG = {
   time3:   { value: 370, min: 30, max: 900, step: 10 },
   budget4: { value: 8700, min: 1000, max: 20000, step: 100 },
   time4:   { value: 480, min: 30, max: 1200, step: 10 },
+  budget5: { value: 3400, min: 1000, max: 60000, step: 100 },
+  time5:   { value: 240, min: 30, max: 3600, step: 10 },
+  budget6: { value: 9700, min: 1000, max: 60000, step: 100 },
+  time6:   { value: 560, min: 30, max: 3600, step: 10 },
+  budget7: { value: 18000, min: 1000, max: 60000, step: 100 },
+  time7:   { value: 1000, min: 30, max: 3600, step: 10 },
+  budget8: { value: 20000, min: 1000, max: 60000, step: 100 },
+  time8:   { value: 1100, min: 30, max: 3600, step: 10 },
+  budget9: { value: 23000, min: 1000, max: 60000, step: 100 },
+  time9:   { value: 1200, min: 30, max: 3600, step: 10 },
+
+  // The player's own money (wallet.js): the wage of each job, the good name it asks for, and the deposit of the large ones
+  fee1: { value: 200, min: 0, max: 20000, step: 5 },
+  rep1: { value: 0, min: 0, max: 100, step: 1 },
+  fee2: { value: 300, min: 0, max: 20000, step: 5 },
+  rep2: { value: 1, min: 0, max: 100, step: 1 },
+  fee3: { value: 500, min: 0, max: 20000, step: 5 },
+  rep3: { value: 4, min: 0, max: 100, step: 1 },
+  fee4: { value: 700, min: 0, max: 20000, step: 5 },
+  rep4: { value: 6, min: 0, max: 100, step: 1 },
+  fee5: { value: 150, min: 0, max: 20000, step: 5 },
+  rep5: { value: 1, min: 0, max: 100, step: 1 },
+  fee6: { value: 800, min: 0, max: 20000, step: 5 },
+  rep6: { value: 8, min: 0, max: 100, step: 1 },
+  fee7: { value: 2500, min: 0, max: 20000, step: 5 },
+  rep7: { value: 11, min: 0, max: 100, step: 1 },
+  deposit7: { value: 1500, min: 0, max: 20000, step: 5 },
+  fee8: { value: 3600, min: 0, max: 20000, step: 5 },
+  rep8: { value: 14, min: 0, max: 100, step: 1 },
+  deposit8: { value: 2500, min: 0, max: 20000, step: 5 },
+  fee9: { value: 5000, min: 0, max: 20000, step: 5 },
+  rep9: { value: 17, min: 0, max: 100, step: 1 },
+  deposit9: { value: 3500, min: 0, max: 20000, step: 5 },
+  pay_star:  { value: 0.25, min: 0, max: 1, step: 0.05 },  // of the wage, for each star after the first
+  pay_early: { value: 0.3,  min: 0, max: 1, step: 0.05 },  // of the wage, times the share of the clock that is left (two stars or more)
+  pay_again: { value: 0.4,  min: 0, max: 1, step: 0.05 },  // share of the wage when a job is done over
+  guest_pay: { value: 0.07, min: 0, max: 1, step: 0.01 },  // wage of a passing client, over the cost of a plain house for them
+  deposit_lost: { value: 0.5, min: 0, max: 1, step: 0.05 }, // share of the deposit gone when a large job fails or is dropped
 
   // Building by hand
   carry: { value: 10, min: 2, max: 24, step: 1 }, // boards or floor tiles one trip brings
@@ -49,7 +87,7 @@ window.CONFIG = {
   // The client's call: one extra wish in each order
   wish_at:    { value: 50,  min: 10, max: 100, step: 5 },   // percent of the drawing built when the client calls
   wish_time:  { value: 70,  min: 10, max: 180, step: 5 },   // seconds to do it
-  wish_bonus: { value: 200, min: 0,  max: 1000, step: 10 }, // coins on top of the price of the piece
+  wish_bonus: { value: 200, min: 0,  max: 1000, step: 10 }, // on top of the price of the piece
 
   // Passing clients (the endless mode)
   guest_slack: { value: 1.35, min: 1.1, max: 2, step: 0.05 }, // budget over the cost of a plain house that would do; shrinks 0.02 per client, down to 1.15
