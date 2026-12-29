@@ -22,6 +22,8 @@
 <script src="world3d.js"></script>
 <script src="craft.js"></script>
 <script src="wallet.js"></script>
+<script src="crew.js"></script>
+<script src="home.js"></script>
 <script src="ui.js"></script>
 <script>
 'use strict';
@@ -912,7 +914,7 @@ function fpTvFrame(t) { // the picture on a television that is switched on
   FP.tvTex.needsUpdate = true;
 }
 function fpBuild(S0, S1) { // the house as 3D floors; also the boxes the visitor walks around, per floor
-  const site = state && state.tour && state.tour.craft; if (site) siteFresh(site); // on the lot: how far the house is decides its slab and roof
+  const site = state && state.tour && state.tour.craft; if (site) { siteFresh(site); site.nav = null; } // on the lot: how far the house is decides its slab and roof
   const g = FP.world; for (const m of g.children) if (m.userData.joined) m.geometry.dispose(); while (g.children.length) g.remove(g.children[0]);
   FP.doors = []; FP.roomLights = []; FP.items = []; FP.rests = []; FP.wallMeshes = [[], []]; FP.openMeshes = [[], []]; FP.rects = [[], []]; FP.stairs = []; FP.toggles = []; FP.tvOn = 0; FP.waterOn = 0; FP.fireOn = 0; FP.tops = [];
   const up = hasUpper(S1); FP.ground1 = site && site.deck && !siteRoofed(site) ? site.deck : up ? S1.ground.map((g, i) => g || (S1.struct[i] === 'door' && [1, -1, N, -N].some(d => S1.ground[i + d]) ? 1 : 0)) : new Uint8Array(N * N); // a doorway upstairs can be stood in too
@@ -1354,7 +1356,7 @@ function siteOverlay(s, t, cr) { // on the lot: a small dot to aim with, and an 
 }
 
 // ---- Saving: the game keeps itself in this browser, one slot per mode, plus the best stars of each order ------
-const SAVE_V = 1, SAVE_KEY = { orders: 'nhaxinh.save.orders', free: 'nhaxinh.save.free', guest: 'nhaxinh.save.guest' }, BEST_KEY = 'nhaxinh.best';
+const SAVE_V = 1, SAVE_KEY = { orders: 'nhaxinh.save.orders', free: 'nhaxinh.save.free', guest: 'nhaxinh.save.guest', home: 'nhaxinh.save.home' }, BEST_KEY = 'nhaxinh.best';
 const STYLE_KEY = 'nhaxinh.style'; // the roof and trim the player likes: 'modern' or 'japan'
 const OLD_TIME = [240, 240, 270, 420]; // the clocks of the orders before houses were built by hand
 const SAVE_ON = params.get('manual') !== '1'; // a check that drives the game never touches the player's saves
@@ -1404,7 +1406,7 @@ function saveNow() {
     if (d) { const B = d.lv ? B1 : B0; if (!B.obj[d.i] && !B.struct[d.i]) B.obj[d.i] = { t: d.t, r: d.r, on: d.on }; } // in the air: it lands
     if (t) putBack(t, B0, B1);
     Object.assign(rec, { b: packBoard(B0), b2: packBoard(B1), timeLeft: s.timeLeft, lvl: s.lvl, cam: s.cam });
-    if (s.wish) rec.wish = s.wish;
+    if (s.wish) rec.wish = s.wish; if (s.crew.length || s.crewPaid) { rec.crew = s.crew; rec.crewPaid = s.crewPaid; }
     rec.hand = true; if (s.roof) rec.roof = s.roof; // built by hand: the roof chosen, the drawing followed and where the builder stands
     if (s.mode !== 'orders' && s.plan) { const P = s.drawing ? [s.b, s.b2] : s.plan; rec.plan = P.map(q => packBoard(snap(q))); if (s.drawing) rec.draft = true; }
     const q = t && t.craft ? { x: t.x, z: t.z, yaw: t.yaw, lv: t.lv } : s.spot; if (q) rec.spot = q;
@@ -1418,7 +1420,7 @@ function autoSave(was) { // after every step: at once when the scene changes, wi
   if (scene !== was) { saveNow(); return; }
   if (scene !== 'play') return;
   saveAge += STEP;
-  if (saveAge >= 1 && (saveMark() !== saveSig || (state.mode !== 'free' && saveAge >= 5))) saveNow();
+  if (saveAge >= 1 && (saveMark() !== saveSig || (!noClient(state) && saveAge >= 5))) saveNow();
 }
 function readSave(mode) { // the saved game, checked and ready to play; null when there is none, or it is damaged or from another version
   const d = store(SAVE_KEY[mode]);
@@ -1431,8 +1433,8 @@ function readSave(mode) { // the saved game, checked and ready to play; null whe
     if (d.b) {
       if (!Number.isFinite(d.timeLeft)) return null;
       const old = (run ? job.was : OLD_TIME[d.order]) / time; // a house from before hand building had a shorter clock: what was left grows with it
-      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.hand ? d.timeLeft : d.timeLeft / Math.min(1, old), 1, time), lvl: d.lvl === 1 && (mode === 'free' || job.levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0, wish: mode !== 'free' ? readWish(d.wish, wishPool(run ? GUEST_I : d.order, job)) : null });
-      if (ROOFS.some(r => r.k === d.roof)) R.roof = d.roof; const q = d.spot;
+      Object.assign(R, { b: unpackBoard(d.b, 0), b2: unpackBoard(d.b2, 1), timeLeft: clamp(d.hand ? d.timeLeft : d.timeLeft / Math.min(1, old), 1, time), lvl: d.lvl === 1 && (mode === 'free' || mode === 'home' || job.levels === 2) ? 1 : 0, cam: isInt(d.cam, 0, 3) ? d.cam : 0, wish: mode !== 'free' && mode !== 'home' ? readWish(d.wish, wishPool(run ? GUEST_I : d.order, job)) : null });
+      R.crew = readCrew(d.crew); R.crewPaid = isInt(d.crewPaid, 0, 1e7) ? d.crewPaid : 0; if (ROOFS.some(r => r.k === d.roof)) R.roof = d.roof; const q = d.spot;
       if (q && [q.x, q.z, q.yaw].every(Number.isFinite) && q.x > 0 && q.z > 0 && q.x < N && q.z < N) R.spot = { x: q.x, z: q.z, yaw: q.yaw, lv: q.lv === 1 ? 1 : 0 };
       if (mode !== 'orders') { R.plan = Array.isArray(d.plan) ? [0, 1].map(lv => unpackBoard(d.plan[lv], lv)) : [snap(R.b), snap(R.b2)]; R.draft = d.draft === true || !Array.isArray(d.plan); } // an old house is its own drawing: add to it at the table, then build by hand
     }
@@ -1451,12 +1453,12 @@ function askNew(mode, i) { // a new game writes over the saved one of the same m
 function resume(mode) { // back to the saved game, paused so that the clock waits for the player
   const R = readSave(mode); if (!R) { state.saves[mode] = null; return; }
   reset(mode); const s = state; s.stars = R.stars; s.score = R.score; s.tries = R.tries; s.night = R.night; s.nightK = R.night ? 1 : 0; if (R.run) s.run = R.run; startOrder(R.order);
-  if (R.b) { s.b = R.b; s.b2 = R.b2; s.timeLeft = R.timeLeft; s.lvl = R.lvl; s.cam = R.cam; s.wish = R.wish; s.roof = R.roof || null; if (R.roof) setStyle(R.roof); s.spot = R.spot || null; s.plan = R.plan || null; s.drawFirst = !!R.draft; if (mode !== 'free') wishBudget(s); }
-  if (mode !== 'free') s.ck = checklist(s.b, s.b2, s.order);
-  if (!R.done) openLot(); s.live = true; scene = R.done ? 'results' : 'pause'; saveNow();
+  if (R.b) { s.b = R.b; s.b2 = R.b2; s.timeLeft = R.timeLeft; s.lvl = R.lvl; s.cam = R.cam; s.wish = R.wish; s.roof = R.roof || null; if (R.roof) setStyle(R.roof); s.spot = R.spot || null; s.crew = R.crew; s.crewPaid = R.crewPaid; s.paid = spent(s.b) + spent(s.b2); s.plan = R.plan || null; s.drawFirst = !!R.draft; if (!noClient({ mode })) wishBudget(s); }
+  if (!noClient({ mode })) s.ck = checklist(s.b, s.b2, s.order);
+  if (mode === 'home') s.budget = purse.money + s.paid; if (!R.done) openLot(); s.live = true; scene = R.done ? 'results' : mode === 'home' ? 'play' : 'pause'; saveNow();
 }
 function goTitle() { saveNow(); if (state.tour) endTour(); reset(); } // the house stays in its slot
-const saveLine = R => R.mode === 'free' ? 'Nhà xây tự do' : R.run ? `Khách thứ ${R.run.n + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao` : `${R.name} · còn ${clockText(R.b ? R.timeLeft : R.time)}`;
+const saveLine = R => R.mode === 'home' ? 'Nhà của mình' : R.mode === 'free' ? 'Nhà xây tự do' : R.run ? `Khách thứ ${R.run.n + 1} · còn ${clockText(R.b ? R.timeLeft : R.time)} · ${R.score} sao` : `${R.name} · còn ${clockText(R.b ? R.timeLeft : R.time)}`;
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 
@@ -1466,7 +1468,7 @@ let scene, state;
 function startOrder(i) {
   const s = state; s.order = i; s.b = newBoard(0); s.b2 = newBoard(1); s.lvl = 0; GUEST.job = s.run ? guestJob(s.run.seed, s.run.n) : null;
   for (const k in PRICE) delete PRICE[k]; if (i === GUEST_I) Object.assign(PRICE, GUEST.job.price);
-  s.multi = s.mode === 'free' || jobAt(i).levels === 2; s.wish = null; s.budget = baseBudget(s); s.timeLeft = timeAt(i);
+  s.crew = []; s.crewPaid = 0; s.crewStop = false; s.crewOpen = false; s.paid = 0; s.paidKey = ''; s.landAsk = false; s.multi = noClient(s) || jobAt(i).levels === 2; s.wish = null; s.budget = s.mode === 'home' ? purse.money : baseBudget(s); s.timeLeft = timeAt(i);
   s.undo = []; s.stroke = null; s.preview = false; s.lift = 0; s.pt = 0; s.review = null; s.ck = null; s.cursor = { x: (N >> 1) - 1, y: (N >> 1) - 1 }; s.panX = 0; s.panY = 0;
   s.plan = null; s.built = null; s.drawing = false; s.drawFirst = true; s.roof = null; s.spot = null; s.mark = null; s.planOpen = false; s.planLv = 0; s.roofAsk = false; s.handAsk = false; // building by hand (craft.js)
   s.msg = ''; s.msgT = 0; s.walk = null; s.sel = null; s.drag = null; s.spin = 0; s.prevDown = false; scene = 'play';
@@ -1474,12 +1476,12 @@ function startOrder(i) {
 }
 function reset(mode = 'orders') {
   seed = Number(params.get('seed')) || (SAVE_ON ? Date.now() >>> 0 : CONFIG.seed); // a player gets a new draw each game, a check the same one
-  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, live: false, sel: null, drag: null, view: null, spin: 0, tab: 0, reqOpen: null, how: false, palAll: false, pin: false, run: mode === 'guest' ? { seed: Math.floor(rng() * 0x100000000), n: 0, stars: 0 } : null, bestRun: readRun(), night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free'), guest: readSave('guest') }, best: readBest() }; // live: a game is being played, so it is saved
+  state = { t: 0, score: 0, gained: '', mode, order: 0, stars: [], b: newBoard(0), b2: newBoard(1), lvl: 0, tool: 'wall', rot: 0, cam: 0, zoom: tune.zoom, zoomT: tune.zoom, hold: {}, rt: 0, shown: 0, tries: 0, paintCol: '#a8d5c4', showPlan: true, hover: null, live: false, sel: null, drag: null, view: null, spin: 0, tab: 0, reqOpen: null, how: false, palAll: false, pin: false, run: mode === 'guest' ? { seed: Math.floor(rng() * 0x100000000), n: 0, stars: 0 } : null, bestRun: readRun(), night: false, nightK: 0, ask: null, saves: { orders: readSave('orders'), free: readSave('free'), guest: readSave('guest'), home: readSave('home') }, best: readBest() }; // live: a game is being played, so it is saved
   minePurse(state.saves.orders); startOrder(0); scene = 'title';
 }
 function toast(m) { state.msg = tk(m); state.msgT = 2.2; }
 const spentAll = s => spent(s.b) + spent(s.b2);
-function afford(delta) { return state.moving || state.mode === 'free' || spentAll(state) + delta <= state.budget; }
+function afford(delta) { const s = state, c = s.tour && s.tour.craft; return s.moving || s.mode === 'free' || (s.mode === 'home' && s.drawing) || spentAll(s) + (c ? looseCost(c) : 0) + delta <= s.budget; } // a drawing costs nothing; boards set but not nailed down yet are spoken for
 function placeAt(x, y) {
   const s = state, S = curB(s), lv = s.lvl, i = y * N + x, tool = s.tool, ch = s.stroke.changes;
   const setAt = (layer, idx, val) => { ch.push({ layer, i: idx, prev: S[layer][idx], next: val, lv }); S[layer][idx] = val; S.rev++; };
@@ -1500,7 +1502,7 @@ function placeAt(x, y) {
     if (S.obj[i]) removePiece(i); else if (S.struct[i]) setCell('struct', ''); else if (S.ground[i]) setCell('ground', 0); else return;
     sfx.undo(); return;
   }
-  if (!PIECE[tool]) return; const layer = PIECE[tool].layer;
+  if (!PIECE[tool]) return; const layer = PIECE[tool].layer; if (!inPlot(i)) return deny(purse.land < PLOTS.length ? 'Ngoài ranh đất của bạn. Mở rộng đất để xây ra đây' : 'Ngoài ranh đất');
   if (layer === 'ground') {
     if (S.ground[i]) return; const why = upperRule([i]); if (why) return deny(why);
     if (!afford(unit('floor'))) return deny('Không đủ ngân sách');
@@ -1514,7 +1516,7 @@ function placeAt(x, y) {
   } else {
     const st = footStep(tool, s.rot), j = st ? (y + st[1]) * N + (x + st[0]) : null;
     if (st && (x + st[0] >= N || y + st[1] >= N)) return deny('Không đủ chỗ cho món đồ này');
-    if (S.struct[i] || (j !== null && S.struct[j])) return deny('Không đặt đồ lên tường');
+    if (j !== null && !inPlot(j)) return deny('Món này lấn ra ngoài ranh đất'); if (S.struct[i] || (j !== null && S.struct[j])) return deny('Không đặt đồ lên tường');
     const why = upperRule([i, j]); if (why) return deny(why);
     if (tool === 'stairs') {
       if (lv) return deny('Cầu thang đặt ở tầng 1');
@@ -1744,7 +1746,7 @@ function touchSync() { // which buttons are on screen for what the game is showi
     if (on && b.left) b.el.style.left = b.left();
     if (b.toggle) b.el.classList.toggle('act', down.has(b.k));
   }
-  const j = c === 'tour' || (c === 'site' && !state.planOpen && !state.roofAsk && !state.handAsk && !state.tour.show); if (joy.style.display !== (j ? '' : 'none')) { joy.style.display = j ? '' : 'none'; if (!j) { JOY.x = JOY.y = 0; knob.style.transform = ''; } }
+  const j = c === 'tour' || (c === 'site' && !state.planOpen && !state.roofAsk && !state.handAsk && !state.crewOpen && !state.tour.show); if (joy.style.display !== (j ? '' : 'none')) { joy.style.display = j ? '' : 'none'; if (!j) { JOY.x = JOY.y = 0; knob.style.transform = ''; } }
   if (c !== 'tour' && tcRun) { tcRun = false; down.delete('ShiftLeft'); } // running ends with the tour
   tcRot.style.display = innerHeight > innerWidth ? 'flex' : 'none';
 }
@@ -1835,7 +1837,7 @@ const scenes = {
     update(dt) {
       state.t += dt;
       const s = state;
-      if (askKeys()) return;
+      if (askKeys() || landKeys()) return; s.msgT = Math.max(0, s.msgT - dt); if (pressed('KeyH')) { goHome(); return; }
       if (pressed('KeyC') && s.saves.orders && !s.saves.orders.done) resume('orders');
       else if (pressed('KeyV') && s.saves.free) resume('free');
       else if (pressed('KeyJ') && s.saves.guest) resume('guest');
@@ -1867,7 +1869,8 @@ const scenes = {
         s.nightK += clamp((s.night ? 1 : 0) - s.nightK, -dt / 1.2, dt / 1.2); // dusk and dawn take a moment
         s.t += dt; s.msgT = Math.max(0, s.msgT - dt); tourUpdate(dt); return;
       }
-      const lot = !s.drawing && handsOn(); // looking at the house from outside, between two spells of building
+      if (landKeys()) return;
+      const lot = !s.drawing && handsOn(); if (lot && s.preview && noClient(s) && pressed('KeyT')) { s.t += dt; toggleWalk(); return; } // looking at the house from outside, between two spells of building
       if (lot && (!s.preview || ['KeyV', 'KeyH', 'KeyT', 'Enter'].some(pressed))) { enterSite(); return; }
       if (s.drawing && (pressed('KeyH') || pressed('Enter'))) { draftDone(); return; }
       if (pressed('Escape') && s.sel !== null) { s.sel = null; hit.delete('Escape'); }
@@ -1907,8 +1910,8 @@ const scenes = {
       if (pressed('KeyT')) toggleWalk();
       if (pressed('Backquote')) s.tool = s.tool === 'hand' ? 'wall' : 'hand';
       for (const k in KEYS2) if (pressed(k)) { s.tool = KEYS2[k]; s.sel = null; }
-      if (pressed('KeyV') || (s.mode === 'free' && pressed('Enter'))) { s.walk = null; s.preview = !s.preview; s.sel = null; s.drag = null; s.spin = 0; }
-      else if (pressed('Enter') && s.mode !== 'free') { submit(false); return; }
+      if (pressed('KeyV') || (noClient(s) && pressed('Enter'))) { s.walk = null; s.preview = !s.preview; s.sel = null; s.drag = null; s.spin = 0; }
+      else if (pressed('Enter') && !noClient(s)) { submit(false); return; }
       const target = (s.preview || s.walk) ? 1 : 0;
       s.lift += (target - s.lift) * (1 - Math.exp(-dt * tune.lift_speed)); if (Math.abs(target - s.lift) < 0.002) s.lift = target;
       s.pt = target ? s.pt + dt : 0;
@@ -1942,7 +1945,7 @@ const scenes = {
           for (let k = l < 0 ? n : 1; k <= n; k++) placeAt(Math.round(x0 + (s.cursor.x - x0) * k / n), Math.round(y0 + (s.cursor.y - y0) * k / n)); // a quick finger skips tiles: fill them in
         }
       } else if (s.stroke) { if (s.stroke.changes.length) s.undo.push(s.stroke.changes); s.stroke = null; }
-      if (s.mode !== 'free') {
+      if (!noClient(s)) {
         const ck = checklist(s.b, s.b2, s.order);
         if (s.ck && ck.some((l, i) => l.ok && s.ck[i] && !s.ck[i].ok)) { sfx.tick(); toast('Một yêu cầu đã đạt'); s.msgT = 1.2; }
         s.ck = ck;
@@ -1956,14 +1959,14 @@ const scenes = {
       if (s.tour) { drawTour(s); return; }
       const t = s.cursor, tl = s.tool, cb = curB(s), isObj = PIECE[tl] && PIECE[tl].layer === 'obj', st = isObj ? footStep(tl, s.rot) : null;
       const blocked = isObj && (cb.struct[t.y * N + t.x] || (st && (t.x + st[0] >= N || t.y + st[1] >= N || cb.struct[(t.y + st[1]) * N + t.x + st[0]])));
-      const bad = tl !== 'erase' && tl !== 'hand' && (!!blocked || (s.mode !== 'free' && !afford(unit(tl))));
-      const planL = s.mode !== 'free' && s.showPlan && !s.preview && !s.walk ? PLANS[s.order] : null;
+      const bad = tl !== 'erase' && tl !== 'hand' && (!!blocked || (!noClient(s) && !afford(unit(tl))));
+      const planL = !noClient(s) && s.showPlan && !s.preview && !s.walk ? PLANS[s.order] : null;
       const upperShown = s.multi && hasUpper(s.b2) && (s.lvl === 1 || s.preview || s.walk);
       const edit = { cursor: s.preview || s.tool === 'paint' ? null : { x: t.x, y: t.y, bad: bad && !s.walk },
         ghost: s.preview || s.walk || !PIECE[tl] || tl === 'paint' ? null : { type: s.tool, layer: PIECE[tl].layer, x: t.x, y: t.y, rot: s.rot, bad }, hover: s.hover };
       const idle = s.sel !== null || s.drag || tl === 'hand' || (mouse.ui && !mouse.down) || (lastType === 'touch' && !mouse.down); // nothing hangs under the pointer
       if (house3(s.b, s.b2, { full: s.preview, lift: s.preview ? s.lift : 1, light: s.preview ? 'dusk' : 'day', lvl: s.lvl, cam: s.cam, spin: s.preview ? s.spin : 0, zoom: s.preview ? s.zoom / tune.zoom : s.zoom, fitW: W * 0.62, fitH: 470, panX: s.panX, panY: s.panY, cy: s.preview ? 350 : 335,
-        plan: planL, glowT: s.pt - 0.3, cursor: idle ? null : edit.cursor, ghost: idle ? null : edit.ghost, hover: s.hover, sel: s.sel === null ? null : [s.sel, !!(s.drag && s.drag.bad)] })) return;
+        plan: planL, glowT: s.pt - 0.3, cursor: idle ? null : edit.cursor, ghost: idle ? null : edit.ghost, plot: s.mode === 'home' ? plotEdge() : null, hover: s.hover, sel: s.sel === null ? null : [s.sel, !!(s.drag && s.drag.bad)] })) return;
       drawBackground();
       if (s.lvl === 0) {
         drawWorld(s.b, { lift: s.lift, glowT: s.pt - 0.3, ...edit, plan: planL && planL[0], walker: s.walk, noRoof: !!s.walk,
@@ -2013,7 +2016,7 @@ function step() {
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
   const was = scene; scenes[scene].update(STEP); hit.clear();
   if (scene !== 'play') mouse.clicked = false; // a click on a menu never builds once play starts
-  autoSave(was);
+  if (scene === 'play') homeSettle(); autoSave(was);
 }
 let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last two steps
 function tick() {

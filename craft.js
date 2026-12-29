@@ -38,8 +38,8 @@ function planOf(s) { // the two floors to follow
   return s.plan || (s.plan = [newBoard(0), newBoard(1)]);
 }
 const builtOf = s => s.drawing ? s.built : [s.b, s.b2];
-function siteJobs(P, S) { // what the drawing P asks for and the floor S does not have yet; stuck: something else stands in the way
-  const J = { floor: new Map(), wall: new Map(), open: new Map(), obj: new Map(), paint: new Map(), stuck: new Set(), n: 0 };
+function siteJobs(P, S, loose = []) { // what the drawing P asks for and the floor S does not have yet; stuck: something else stands in the way
+  const J = { floor: new Map(), wall: new Map(), open: new Map(), obj: new Map(), paint: new Map(), stuck: new Set(), n: 0, loose: { floor: 0, wall: 0, open: 0 } };
   for (let i = 0; i < N * N; i++) {
     const w = P.struct[i], o = P.obj[i];
     if (w && S.struct[i] !== w) { if (S.obj[i]) J.stuck.add(i); else J[w === 'wall' ? 'wall' : 'open'].set(i, w); }
@@ -50,7 +50,8 @@ function siteJobs(P, S) { // what the drawing P asks for and the floor S does no
     }
   }
   for (const k in P.paint) if (P.struct[+k.split(':')[0]] === 'wall' && S.paint[k] !== P.paint[k]) J.paint.set(k, P.paint[k]);
-  J.n = J.floor.size + J.wall.size + J.open.size + J.obj.size + J.paint.size; J.shell = J.floor.size + J.wall.size + J.open.size; return J;
+  for (const q of loose) { J[q.k].delete(q.i); J.loose[q.k]++; } // set in place already, waiting for the hammer
+  J.shell = J.floor.size + J.wall.size + J.open.size + loose.length; J.n = J.shell + J.obj.size + J.paint.size; return J;
 }
 function siteDeck(s, P) { // the rough slab over the ground floor's closed rooms, which floor 2 is built on; null for a house of one floor
   if (!hasUpper(P[1]) && !hasUpper(s.b2)) return null;
@@ -63,8 +64,8 @@ function siteDeck(s, P) { // the rough slab over the ground floor's closed rooms
   return any ? D : null;
 }
 function siteFresh(c) { // works the jobs out again when a board changed; true when it did
-  const s = state, P = planOf(s), key = [s.b.rev, s.b2.rev, P[0].rev, P[1].rev].join(); if (c.key === key) return false; c.key = key;
-  c.jobs = [siteJobs(P[0], s.b), siteJobs(P[1], s.b2)]; c.deck = siteDeck(s, P); c.stale = true; return true;
+  const s = state, P = planOf(s), key = [s.b.rev, s.b2.rev, P[0].rev, P[1].rev, c.looseRev].join(); if (c.key === key) return false; c.key = key;
+  c.jobs = [siteJobs(P[0], s.b, c.loose.filter(q => !q.lv)), siteJobs(P[1], s.b2, c.loose.filter(q => q.lv))]; c.deck = siteDeck(s, P); c.stale = true; return true;
 }
 const siteLeft = c => c.jobs[0].n + c.jobs[1].n, siteStuck = c => c.jobs[0].stuck.size + c.jobs[1].stuck.size, shellLeft = c => c.jobs[0].shell + c.jobs[1].shell;
 const siteRoofed = c => !!state.roof && !shellLeft(c); // no roof while there is still something to build under it
@@ -95,12 +96,14 @@ function siteUpstairs(c) { // floor 2 gets its own boards and furniture, near th
   const land = stairsInfo(s.b, at).landing; if (land < 0) return; const B = planOf(s)[1], lx = land % N, ly = (land / N) | 0, list = [];
   for (let i = 0; i < N * N; i++) if (c.deck[i] && i !== land && !B.struct[i] && !B.obj[i] && !s.b2.struct[i] && !s.b2.obj[i]) list.push(i);
   const far = (i, x, y) => Math.hypot(i % N - x, ((i / N) | 0) - y); list.sort((a, b) => far(a, lx, ly) - far(b, lx, ly)); if (!list.length) return;
+  const way = new Set([land]), Q = [land], open = i => c.deck[i] && !isHole(s.b, i) && (!B.struct[i] || B.struct[i] === 'door') && (!B.obj[i] || B.obj[i].t === 'rug'); while (Q.length) { const i = Q.pop(), x = i % N; for (const [d, ok] of [[1, x < N - 1], [-1, x > 0], [N, i < N * (N - 1)], [-N, i >= N]]) if (ok && !way.has(i + d) && open(i + d)) { way.add(i + d); Q.push(i + d); } }
+  const good = list.filter(i => way.has(i)); if (good.length > 1) list.splice(0, list.length, ...good); // never in a corner that the furniture will close off
   const p = list[0], q = list.find(i => far(i, p % N, (p / N) | 0) >= 2) ?? list[list.length - 1], mid = i => ({ x: i % N + 0.5, z: ((i / N) | 0) + 0.5 }); L.pile = mid(p); L.crate = mid(q); L.land = mid(land);
 }
 function enterSite() { // out onto the lot with a hammer; false where this browser cannot show it
   const s = state; if (!handsOn()) return false; const P = planOf(s), lay = siteLayout(s, P);
-  s.preview = false; s.walk = null; s.stroke = null; s.sel = null; s.drag = null; s.planOpen = false; s.roofAsk = false; s.handAsk = false; FP.door = {}; fpHold(null);
-  const c = { hand: null, placed: null, L: [0, 1].map(lv => { const g = new THREE.Group(); g.position.y = lv * FLOOR_H; FP.scene.add(g); return { lv, g, marks: new THREE.Group(), pile: null, crate: null }; }), jobs: null, deck: null, key: '', stale: true,
+  s.preview = false; s.walk = null; s.stroke = null; s.sel = null; s.drag = null; s.planOpen = false; s.roofAsk = false; s.handAsk = false; s.crewOpen = false; FP.door = {}; fpHold(null);
+  const c = { loose: [], looseRev: 0, men: [], built: [], nav: null, age: 0, hand: null, placed: null, L: [0, 1].map(lv => { const g = new THREE.Group(); g.position.y = lv * FLOOR_H; FP.scene.add(g); return { lv, g, marks: new THREE.Group(), pile: null, crate: null }; }), jobs: null, deck: null, key: '', stale: true,
     act: null, goal: null, target: null, swing: 0, cool: 0, hitAt: null, rm: null, page: 0, drop: 0, fly: null, chips: null, askRoof: 0, learn: s.mode === 'orders' && s.order === 0 && !store('nhaxinh.learned') ? 0 : -1 };
   s.tour = { x: lay.x, z: lay.z, yaw: lay.yaw, pitch: -0.12, dist: 0, phase: 0, moving: false, held: null, aim: null, use: null, eye: EYE, rest: null, reach: 0, lv: 0, y: 0, jy: 0, vy: 0, show: 0, craft: c };
   c.L[0].pile = lay.pile; c.L[0].crate = lay.crate; c.start = lay; c.L.forEach(L => { L.g.add(L.marks); L.pileM = pileModel(); L.crateM = crateModel(); L.g.add(L.pileM, L.crateM); });
@@ -108,11 +111,12 @@ function enterSite() { // out onto the lot with a hammer; false where this brows
   c.beacon = beaconModel(); FP.scene.add(c.beacon); hammerModel(); FP.hammer.visible = true;
   fpBuild(s.b, s.b2); const q = s.spot, t = s.tour; // back where you stood, if that spot is still clear
   if (q && (q.lv === 0 || c.deck) && !fpBlocked(q.x, q.z, q.lv)) { t.x = q.x; t.z = q.z; t.yaw = q.yaw; t.lv = q.lv; t.y = q.lv * FLOOR_H; }
+  if (s.mode === 'home') { const [a, b] = plotEdge(), g = c.fence = new THREE.Group(), n = b - a; for (const [x, z] of [[a, a], [b, a], [a, b], [b, b]]) pillAt(g, '#fffaf2', 0.12, 0.7, 0.12, clamp(x, 0.08, N - 0.08), 0.33, clamp(z, 0.08, N - 0.08)); for (const q of [a, b]) { const e = clamp(q, 0.08, N - 0.08); pillAt(g, SITE_COL.gold, n, 0.03, 0.05, a + n / 2, 0.05, e); pillAt(g, SITE_COL.gold, 0.05, 0.03, n, e, 0.05, a + n / 2); } FP.scene.add(g); }
   craftUpdate(0, t); return true;
 }
 function leaveSite() { // the hands are emptied; what was not hammered in yet was never paid for
   const s = state, t = s.tour, c = t && t.craft; if (!c) return; if (c.fly) flyLand(c); if (t.rest) { t.x = t.rest.from.x; t.z = t.rest.from.z; }
-  s.spot = { x: t.x, z: t.z, yaw: t.yaw, lv: t.lv }; c.L.forEach(L => { clearMarks(L); FP.scene.remove(L.g); }); [c.ghost, c.beacon, c.placed && c.placed.mesh, c.chips].forEach(m => m && FP.scene.remove(m));
+  s.spot = { x: t.x, z: t.z, yaw: t.yaw, lv: t.lv }; c.L.forEach(L => { clearMarks(L); FP.scene.remove(L.g); }); [c.ghost, c.beacon, c.fence, c.placed && c.placed.mesh, c.chips, ...c.loose.map(q => q.mesh), ...c.men.map(m => m.body.g)].forEach(m => m && FP.scene.remove(m));
   FP.hammer.visible = false; fpHold(null); s.tour = null; unlock();
 }
 const unlock = () => { if (document.pointerLockElement && document.exitPointerLock) { FP.unlocking = true; document.exitPointerLock(); } };
@@ -207,8 +211,8 @@ const laid = (s, lv, i) => { const P = planOf(s)[lv], S = lv ? s.b2 : s.b, o = P
 const holds = (c, lv, i) => !lv || !!(c.deck && c.deck[i]); // floor 2 needs the ground floor under it
 function fits(c, lv, i, ty, r, feet = -1) { // whether a piece the drawing does not ask for may stand with its first tile on i, turned r
   if (i < 0) return null; const s = state, S = lv ? s.b2 : s.b, J = c.jobs[lv], st = footStep(ty, r), x = i % N, y = (i / N) | 0; if (st && (x + st[0] >= N || y + st[1] >= N)) return null; const j = st ? i + st[0] + st[1] * N : -1, T = j >= 0 ? [i, j] : [i];
-  if (ty === 'stairs' && (lv || T.some(k => s.b2.ground[k] || s.b2.struct[k] || s.b2.obj[k]))) return null;
-  for (const k of T) if (S.struct[k] || S.obj[k] || k === feet || !holds(c, lv, k) || J.wall.has(k) || J.open.has(k) || [...J.obj].some(([a, o]) => a === k || o.tail === k)) return null;
+  if (ty === 'stairs' && (lv || stairsAt() || T.some(k => s.b2.ground[k] || s.b2.struct[k] || s.b2.obj[k]))) return null;
+  for (const k of T) if (!inPlot(k) || c.loose.some(q => q.lv === lv && q.i === k) || S.struct[k] || S.obj[k] || k === feet || !holds(c, lv, k) || J.wall.has(k) || J.open.has(k) || [...J.obj].some(([a, o]) => a === k || o.tail === k)) return null;
   return { i, v: { t: ty, r, tail: j }, extra: true };
 }
 const back = r => [-N, 1, N, -1][r]; // the tile behind a piece, by its turn
@@ -224,9 +228,10 @@ function ownSpot(c, lv, ty) { // a good place for a piece the client asks for on
   for (let i = 0; i < N * N; i++) { if (!an.encl[i] || !S.ground[i]) continue; const q = goodTurn(c, lv, i, ty); if (!q || (q.v.tail >= 0 && !an.encl[q.v.tail])) continue; const v = (q.wall ? 0 : 4) + (door(i) || door(q.v.tail) ? 6 : 0) + i * 0.001, T = q.v.tail >= 0 ? [i, q.v.tail] : [i]; if (v < bs && (ty === 'rug' || walkable(lv, T) >= room - T.length)) { bs = v; best = q; } } return (c.own = best);
 }
 const siteRoom = (c, ty) => !!(ownSpot(c, 0, ty) || ownSpot(c, 1, ty)); // the client only asks for what the house has room for
+const ownNear = (c, t, h) => { const o = h.turned ? null : ownSpot(c, t.lv, h.t); return o && inFront(t, o.i, 0) !== null ? o : null; };
 function freeSpot(c, t, h) { // the tile under the crosshair, else the place picked out for it, else one straight ahead
   const feet = Math.floor(t.z) * N + Math.floor(t.x), at = i => i < 0 ? null : h.turned ? fits(c, t.lv, i, h.t, h.r, feet) : goodTurn(c, t.lv, i, h.t, feet), eye = at(aimedTile(t)); if (eye) return eye;
-  const own = ownSpot(c, t.lv, h.t); if (own && !h.turned && inFront(t, own.i, 0) !== null) return own;
+  const own = ownNear(c, t, h); if (own) return own;
   for (const d of [1.4, 2, 2.6]) { const x = Math.floor(t.x - Math.sin(t.yaw) * d), y = Math.floor(t.z - Math.cos(t.yaw) * d), q = x >= 0 && y >= 0 && x < N && y < N ? at(y * N + x) : null; if (q) return q; } return null;
 }
 function crateList(c) { // the furniture box: the client's extra wish, what the drawing needs, a paint roller, then the rest
@@ -236,7 +241,7 @@ function crateList(c) { // the furniture box: the client's extra wish, what the 
   if (!coats) L.push({ t: 'paint', n: 0 }); FURNITURE.concat('stairs').forEach(t => put(t, 0)); return L;
 }
 function paintNeed(c) { // wall faces still to paint: those drawn, or as many as the client wants
-  const s = state, n = c.jobs[0].paint.size + c.jobs[1].paint.size, want = s.mode !== 'free' && jobAt(s.order).need.paint || 0; return n || Math.max(0, want - paintCount(s.b) - paintCount(s.b2));
+  const s = state, n = c.jobs[0].paint.size + c.jobs[1].paint.size, want = !noClient(s) && jobAt(s.order).need.paint || 0; return n || Math.max(0, want - paintCount(s.b) - paintCount(s.b2));
 }
 function nextJob(c, lv) { // what to fetch next for this floor: from the pile or the box
   const J = c.jobs[lv], m = state.mark, s = state; if (m && m.lv === lv) { for (const k of HAULS) if (J[k].has(m.i)) return { from: 'pile', k }; if (J.obj.has(m.i) && laid(s, lv, m.i)) return { from: 'crate', t: J.obj.get(m.i).t }; }
@@ -248,34 +253,42 @@ function siteNext(c, lv) { // the same for the whole house, painting last
 }
 const stairsAt = () => { const s = state, i = s.b.obj.findIndex(o => o && o.t === 'stairs' && o.tail !== undefined); return i < 0 ? null : { i, ...stairsInfo(s.b, i) }; };
 const useName = u => u.kind === 'lamp' ? (u.it.on === false ? 'Bật đèn' : 'Tắt đèn') : u.kind === 'lie' ? 'Nằm nghỉ' : u.kind === 'sit' ? 'Ngồi nghỉ' : u.kind === 'toggle' ? (u.it.t === 'toilet' ? 'Xả nước' : STORE[u.it.t] ? (u.it.on ? 'Đóng lại' : 'Mở ra') : u.it.on ? 'Tắt' : 'Bật') : 'Dùng';
+const spare = (c, t, k) => { const here = c.jobs[t.lv][k].size; return !here && (!c.jobs[1 - t.lv][k].size || (c.loose.length > 0 && !stairsAt())); }; // boards in hand that the workers left no place for
+function looseNear(c, t) { let b = null, bs = 1e9; for (const p of c.loose) { if (p.lv !== t.lv) continue; const q = inFront(t, p.i, 0); if (q !== null && q < bs) { bs = q; b = p; } } return b; } // a board a worker has set, in front of you
 function siteAct(c, t) { // { k, label, sub }: the one thing the big button does here
   const h = c.hand, s = state, L = c.L[t.lv], near = p => p ? Math.hypot(t.x - p.x, t.z - p.z) : 99, dp = near(L.pile), dk = near(L.crate); c.nearPile = dp < SITE_NEAR && dp <= dk; c.nearCrate = dk < SITE_NEAR && dk < dp; c.target = null;
   if (t.rest) return { k: 'use', label: 'Đứng dậy' }; if (c.fly) return null;
   const p = c.placed; if (p && p.lv === t.lv && Math.hypot(p.x - t.x, p.z - t.z) < SITE_REACH + 0.4) return { k: 'hit', label: 'Đóng búa', sub: `${p.hits}/${HAUL[p.k].hits}` };
+  const lay = p ? null : looseNear(c, t), strike = lay && { k: 'hit', label: 'Đóng búa', sub: `${lay.hits}/${HAUL[lay.k].hits}`, p: lay };
   if (h && HAUL[h.k]) {
     const q = p ? null : bestOf(t, c.jobs[t.lv][h.k], h.k === 'floor' ? 0 : 0.62, (v, i) => holds(c, t.lv, i)); if (q) { c.target = q; return { k: 'place', label: 'Đặt', sub: h.k === 'open' ? PIECE[q.v].name.toLowerCase() : HAUL[h.k].name }; }
-    const n = c.jobs[t.lv][h.k].size; if (!c.nearPile || (n && h.n >= Math.min(tune.carry, n))) return null; // the hands are full enough: off you go
+    const n = c.jobs[t.lv][h.k].size; if (!c.nearPile || (n && h.n >= Math.min(tune.carry, n))) return lay && !working(s, 'hammer') ? strike : null; // the hands are full enough: off you go
   }
+  if (lay && !h && !working(s, 'hammer')) return strike;
   if (h && h.k === 'obj') {
-    const own = o => o.t === h.t, any = [...c.jobs[0].obj.values(), ...c.jobs[1].obj.values()].some(own), wished = s.wish && s.wish.st === 'open' && s.wish.t === h.t, q = bestOf(t, c.jobs[t.lv].obj, 0, (o, i) => own(o) && holds(c, t.lv, i) && laid(s, t.lv, i)) || (any && !wished || c.nearCrate ? null : freeSpot(c, t, h));
+    const own = o => o.t === h.t, any = [...c.jobs[0].obj.values(), ...c.jobs[1].obj.values()].some(own), wished = s.wish && s.wish.st === 'open' && s.wish.t === h.t, q = bestOf(t, c.jobs[t.lv].obj, 0, (o, i) => own(o) && holds(c, t.lv, i) && laid(s, t.lv, i)) || (any && !wished ? null : c.nearCrate ? ownNear(c, t, h) : freeSpot(c, t, h));
     if (q) { c.target = q; return { k: 'put', label: 'Đặt', sub: nameOf(h.t) }; } return c.nearCrate ? { k: 'back', label: 'Cất lại', sub: nameOf(h.t) } : null;
   }
   if (h && h.k === 'paint' && t.use && t.use.kind === 'paint') return { k: 'paint', label: s.paintCol ? 'Sơn' : 'Gỡ sơn', sub: 'cả bức tường' };
   if (c.nearPile) { const J = c.jobs[t.lv], n = nextJob(c, t.lv), k = n && n.k || HAULS.find(q => J[q].size) || HAULS.find(q => hasJob(c, q)); if (k && !(h && h.k === k && h.n >= tune.carry)) return { k: 'take', label: 'Lấy', sub: HAUL[k].name, haul: k }; }
   if (c.nearCrate) { const L2 = crateList(c), n = nextJob(c, t.lv), ready = v => v.t === 'paint' ? !siteLeft(c) : !!v.tag || [0, 1].some(lv => [...c.jobs[lv].obj].some(([i, o]) => o.t === v.t && laid(s, lv, i))), q = n && n.t ? L2.find(v => v.t === n.t) : L2.find(v => v.n && ready(v)); if (q && q.n && !(h && h.k === q.t)) return { k: 'take', label: 'Lấy', sub: q.t === 'paint' ? 'cọ sơn' : nameOf(q.t), t: q.t }; }
-  if (!h && t.use && t.use.kind !== 'paint') return { k: 'use', label: useName(t.use) }; return null;
+  if (lay && !h) return strike; if (!h && t.use && t.use.kind !== 'paint') return { k: 'use', label: useName(t.use) }; return null;
 }
 const ONTO = { floor: 'lát sàn', wall: 'dựng tường', open: 'lắp cửa' };
 function siteGoal(c, t) { // where the arrow points and the one line that says what to do: { x, z, lv, h, say }
   const s = state, h = c.hand, S = lv => c.L[lv], go = (p, high, say) => ({ x: p.x, z: p.z, lv: t.lv, h: high, say }), mid = i => ({ x: i % N + 0.5, z: ((i / N) | 0) + 0.5 });
   const cross = say => { const st = stairsAt(); if (!st) return null; const m = mid(t.lv ? st.landing : st.bot); return { ...go(m, 1.5, say || (t.lv ? 'Xuống cầu thang, tầng 1 còn việc' : 'Lên cầu thang, xây tiếp tầng 2')), stairs: true }; };
+  const own = working(s, 'hammer'), toLoose = () => { const here = c.loose.filter(p => p.lv === t.lv).sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0]; return here ? go(here, here.k === 'floor' ? 0.7 : 2.8, 'Ván thợ đã đặt, giữ nút để đóng búa') : cross('Ván thợ đã đặt ở tầng kia, sang đóng búa'); };
   if (c.placed) { const p = c.placed; return p.lv === t.lv ? go(p, p.k === 'floor' ? 0.7 : 2.8, 'Giữ nút để đóng búa') : cross('Còn miếng ván chưa đóng ở tầng kia'); }
   const nearest = (J, ok) => { let b = null, bd = 1e9; J.forEach((v, i) => { if (ok && !ok(v, i)) return; const m = mid(i), d = Math.hypot(m.x - t.x, m.z - t.z) - (isMark(t.lv, i) ? 50 : 0); if (d < bd) { bd = d; b = m; } }); return b; };
-  if (h && HAUL[h.k]) { const m = nearest(c.jobs[t.lv][h.k], (v, i) => holds(c, t.lv, i)); return m ? go(m, h.k === 'floor' ? 0.7 : 1.1, `Đem ${HAUL[h.k].name} tới chỗ xanh để ${ONTO[h.k]}`) : cross(`Đem ${HAUL[h.k].name} sang tầng kia`); }
+  if (h && HAUL[h.k]) { const m = nearest(c.jobs[t.lv][h.k], (v, i) => holds(c, t.lv, i)); if (m) return go(m, h.k === 'floor' ? 0.7 : 1.1, `Đem ${HAUL[h.k].name} tới chỗ xanh để ${ONTO[h.k]}`); if (c.loose.length && !own && ![...c.jobs[1 - t.lv][h.k].keys()].some(i => holds(c, 1 - t.lv, i))) return toLoose(); return cross(`Đem ${HAUL[h.k].name} sang tầng kia`); }
   if (h && h.k === 'obj') { const own = o => o.t === h.t, m = nearest(c.jobs[t.lv].obj, (o, i) => own(o) && laid(s, t.lv, i)); if (m) return go(m, 1.4, `Đem ${nameOf(h.t)} tới chỗ xanh rồi đặt xuống`); if ([...c.jobs[1 - t.lv].obj.values()].some(own)) return cross(); if ([...c.jobs[t.lv].obj.values()].some(own)) return { say: `Chỗ đặt ${nameOf(h.t)} chưa có sàn. Cất đi, lát sàn trước đã` }; const o = ownSpot(c, t.lv, h.t); if (o) return go(mid(o.i), 1.4, `Đem ${nameOf(h.t)} vào nhà rồi đặt xuống`); if (analyze(t.lv ? s.b : s.b2).rooms) return cross(`Đem ${nameOf(h.t)} sang tầng kia`); return { say: `Nhìn xuống chỗ trống trong phòng để đặt ${nameOf(h.t)}` }; }
   if (h && h.k === 'paint' && paintNeed(c)) return { say: `Nhìn vào tường rồi sơn, còn ${paintNeed(c)} mặt` };
-  const n = siteNext(c, t.lv);
-  if (!n) { const stuck = siteStuck(c), [k] = c.jobs[t.lv].stuck; if (k !== undefined) return go(mid(k), 1.4, `Còn ${stuck} chỗ bị vướng đồ khác, nhìn vào đó rồi bấm Gỡ`); return { say: stuck ? `Còn ${stuck} chỗ bị vướng đồ khác, gỡ ra rồi xây tiếp` : s.roofAsk || !s.roof ? '' : s.mode === 'free' ? 'Xây xong bản vẽ rồi! Về bàn vẽ để vẽ thêm' : 'Xong hết rồi, nộp nhà cho khách nhé!', done: true }; }
+  const next = siteNext(c, t.lv);
+  if (c.loose.length && (!own || !next)) return own ? { say: 'Thợ đang đóng nốt mấy tấm ván cuối' } : toLoose();
+  if (s.mode === 'home' && next && !afford(next.from === 'crate' ? unit(next.t) : next.k === 'open' ? Math.min(...[...c.jobs[next.lv].open.values()].map(unit)) : unit(next.k))) return { say: 'Ví hết tiền mua vật liệu. Đi làm đơn kiếm thêm rồi về xây tiếp nhé' };
+  const n = next;
+  if (!n) { const stuck = siteStuck(c), [k] = c.jobs[t.lv].stuck; if (k !== undefined) return go(mid(k), 1.4, `Còn ${stuck} chỗ bị vướng đồ khác, nhìn vào đó rồi bấm Gỡ`); return { say: stuck ? `Còn ${stuck} chỗ bị vướng đồ khác, gỡ ra rồi xây tiếp` : s.roofAsk || !s.roof ? '' : noClient(s) ? 'Xây xong bản vẽ rồi! Về bàn vẽ để vẽ thêm' : 'Xong hết rồi, nộp nhà cho khách nhé!', done: true }; }
   if (n.lv !== t.lv) { const q = cross(); return q || { say: 'Lên tầng 2 cần có cầu thang, vẽ thêm ở bàn vẽ nhé' }; }
   if (n.from === 'pile') return S(t.lv).pile ? go(S(t.lv).pile, 1.2, `Lấy ${HAUL[n.k].name} ở đống ván`) : null;
   return S(t.lv).crate ? go(S(t.lv).crate, 1.4, n.t === 'paint' ? 'Lấy cọ sơn ở thùng đồ' : n.t === 'stairs' ? 'Lấy cầu thang ở thùng đồ để lên tầng 2' : `${s.wish && s.wish.st === 'open' && s.wish.t === n.t ? 'Khách nhờ: lấy' : 'Lấy'} ${nameOf(n.t)} ở thùng đồ`) : null;
@@ -290,9 +303,10 @@ function craftUpdate(dt, t) { // after you moved: jobs, target, button, arrow an
   if (c.hand && HAUL[c.hand.k] && !hasJob(c, c.hand.k) && !c.placed) { c.hand = null; siteHold(c); }
   c.cool = Math.max(0, c.cool - dt);
   if (c.swing > 0) { const was = c.swing; c.swing = Math.max(0, c.swing - dt / SWING); if (was > 0.45 && c.swing <= 0.45 && c.hitAt) { const f = c.hitAt; c.hitAt = null; f(); siteFresh(c); if (c.stale) siteMarks(c); } }
-  const p = c.placed; if (p) { p.age += dt; const k = Math.min(1, p.age / 0.14), e = k * k * (3 - 2 * k); p.wob = Math.max(0, p.wob - dt); p.mesh.position.set(p.x + Math.sin(p.wob * 80) * p.wob * 0.14, p.y0 + p.sh[3] + (1 - e) * 0.5, p.z); p.mesh.scale.setScalar(0.7 + 0.3 * e); }
+  for (const p of c.placed ? [...c.loose, c.placed] : c.loose) { p.age += dt; const k = Math.min(1, p.age / 0.14), e = k * k * (3 - 2 * k); p.wob = Math.max(0, p.wob - dt); p.mesh.position.set(p.x + Math.sin(p.wob * 80) * p.wob * 0.14, p.y0 + p.sh[3] + (1 - e) * 0.5, p.z); p.mesh.scale.setScalar(0.7 + 0.3 * e); }
   if (c.fly) { const f = c.fly; f.u = Math.min(1, f.u + dt / f.dur); const e = f.u * f.u * (3 - 2 * f.u); f.mesh.position.copy(bez2(f.P0, f.P1, f.P2, e)); f.mesh.scale.setScalar(f.s0 + (1 - f.s0) * e); if (f.u >= 1) { flyLand(c); siteFresh(c); if (c.stale) siteMarks(c); } }
   if (c.chips) { const g = c.chips; g.t += dt; g.children.forEach(m => { m.position.addScaledVector(m.v, dt); m.v.y -= 9 * dt; m.rotation.z += 9 * dt; }); if (g.t > 0.45) { FP.scene.remove(g); c.chips = null; } }
+  if (c.hand && !c.placed && !c.fly && (HAUL[c.hand.k] ? spare(c, t, c.hand.k) : c.hand.job && !asked(c, c.hand.t))) { toast(HAUL[c.hand.k] ? 'Thợ đặt hết chỗ rồi, cất ván đi' : `Đã có đủ ${nameOf(c.hand.t)}, cất món này đi`); c.hand = null; siteHold(c); }
   c.act = siteAct(c, t); c.goal = siteGoal(c, t); siteRemovable(c, t);
   const G = c.ghost, q = c.target; G.visible = !!q;
   if (q) {
@@ -309,27 +323,39 @@ function siteDo(t, press, hold) { // the big button: a press does anything, hold
   const c = t.craft, a = c.act, s = state; if (!a || c.swing > 0 || c.cool > 0 || !(press || (hold && (a.k === 'hit' || a.k === 'place')))) return;
   if (a.k === 'use') tourUse(); else if (a.k === 'take') siteTake(c, a.haul || a.t); else if (a.k === 'back') { c.hand = null; siteHold(c); sfx.tick(); }
   else if (a.k === 'paint') { const u = t.use, S = t.lv ? s.b2 : s.b, own = planOf(s)[t.lv].paint[u.tile + ':' + u.side], keep = s.paintCol; if (own) s.paintCol = own; t.reach = 1; c.cool = 0.3; if (paintWall(u.tile, u.side, null, S)) fpBuild(s.b, s.b2); s.paintCol = keep; }
-  else if (a.k === 'place') sitePlace(c, t); else if (a.k === 'put') sitePut(c, t); else if (a.k === 'hit') { c.swing = 1; c.hitAt = () => siteHit(c, t); }
+  else if (a.k === 'place') sitePlace(c, t); else if (a.k === 'put') sitePut(c, t); else if (a.k === 'hit') { const p = a.p || c.placed; c.swing = 1; c.hitAt = () => siteHit(c, t, p); }
 }
+const asked = (c, t) => c.jobs.some(J => [...J.obj.values()].some(o => o.t === t)); // the drawing still waits for one of these
 function siteTake(c, k) { // from the pile or the box into your hands
   const t = state.tour, J = c.jobs; if (HAUL[k]) { const n = J[t.lv][k].size || J[1 - t.lv][k].size; if (!n) { toast('Bản vẽ không cần thêm ' + HAUL[k].name); sfx.err(); return; } c.hand = { k, n: Math.min(tune.carry, n) }; }
-  else if (k === 'paint') { c.hand = { k }; if (!state.paintCol) state.paintCol = PAINTS[1].col; } else c.hand = { k: 'obj', t: k, r: 0 };
+  else if (k === 'paint') { c.hand = { k }; if (!state.paintCol) state.paintCol = PAINTS[1].col; } else c.hand = { k: 'obj', t: k, r: 0, job: asked(c, k) };
   siteHold(c); t.reach = 1; c.cool = 0.12; sfx.tick();
+}
+let boardId = 0;
+function boardAt(c, k, ty, i, lv) { // a board stood in its place, not nailed down yet
+  const sh = boardShape(planOf(state)[lv], k, i, ty), mesh = new THREE.Mesh(softBox(...sh.slice(0, 3)), fpMat(HAUL[k].col)); FP.scene.add(mesh);
+  return { id: ++boardId, k, ty, i, lv, x: i % N + 0.5, z: ((i / N) | 0) + 0.5, y0: lv * FLOOR_H, sh, mesh, hits: 0, wob: 0, age: 0 };
+}
+function setLoose(c, p) { c.loose.push(p); c.looseRev++; }
+function nailed(c, p) { // the last blow: the board is part of the house, and that is when it is paid for
+  const s = state, S = p.lv ? s.b2 : s.b; FP.scene.remove(p.mesh); if (c.placed === p) c.placed = null; else { c.loose = c.loose.filter(q => q !== p); c.looseRev++; }
+  if (p.k === 'floor') S.ground[p.i] = 1; else S.struct[p.i] = p.ty; S.rev++; if (isMark(p.lv, p.i)) s.mark = null; events.push({ type: 'place', tool: p.ty, x: p.i % N, y: (p.i / N) | 0, lv: p.lv });
+}
+function putPiece(c, lv, i, { t, r, tail }) { // a piece of furniture lands on its tiles
+  const s = state, S = lv ? s.b2 : s.b; S.obj[i] = tail >= 0 ? { t, r, tail } : { t, r }; if (tail >= 0) S.obj[tail] = { t, r, head: i }; S.rev++; if (isMark(lv, i)) s.mark = null; events.push({ type: 'place', tool: t, x: i % N, y: (i / N) | 0, lv }); if (t === 'stairs' && c.deck) toast('Có cầu thang rồi, lên tầng 2 thôi');
 }
 function sitePlace(c, t) {
   const s = state, h = c.hand, q = c.target, S = t.lv ? s.b2 : s.b; if (!q) return;
   if (!afford(unit(q.v) - (h.k !== 'floor' && S.struct[q.i] ? unit(S.struct[q.i]) : 0))) { toast('Không đủ ngân sách'); sfx.err(); c.cool = 0.6; return; }
-  const sh = boardShape(planOf(s)[t.lv], h.k, q.i, q.v), mesh = new THREE.Mesh(softBox(...sh.slice(0, 3)), fpMat(HAUL[h.k].col)); FP.scene.add(mesh);
-  c.placed = { k: h.k, ty: q.v, i: q.i, lv: t.lv, x: q.i % N + 0.5, z: ((q.i / N) | 0) + 0.5, y0: t.lv * FLOOR_H, sh, mesh, hits: 0, wob: 0, age: 0 };
+  const p = boardAt(c, h.k, q.v, q.i, t.lv); if (working(s, 'hammer')) setLoose(c, p); else c.placed = p; // with a hammerer about you just go on setting boards
   if (--h.n <= 0) c.hand = null; siteHold(c); t.reach = 1; c.cool = 0.16; tone(300, 0.05, 'triangle', 0.16);
 }
 function woodChips(c, p) { // a few crumbs jump out under the hammer
   if (c.chips) FP.scene.remove(c.chips); const g = c.chips = new THREE.Group(); g.t = 0; for (let k = 0; k < 6; k++) { const m = pillAt(g, k % 2 ? '#f3d2a4' : '#d6a874', 0.07, 0.03, 0.05, p.x, p.y0 + (p.k === 'floor' ? 0.12 : 1.2), p.z), a = k * 1.05 + p.hits; m.v = new THREE.Vector3(Math.cos(a) * 1.3, 1.6 + (k % 3) * 0.5, Math.sin(a) * 1.3); } FP.scene.add(g);
 }
-function siteHit(c, t) { // the hammer lands; the last blow makes the board part of the house, and that is when it is paid for
-  const p = c.placed, s = state; if (!p) return; p.hits++; p.wob = 0.14; tone(150 + p.hits * 50, 0.07, 'square', 0.18); noise(0.06, 0.16, 1800); woodChips(c, p); if (p.hits < HAUL[p.k].hits) return;
-  const S = p.lv ? s.b2 : s.b; FP.scene.remove(p.mesh); c.placed = null; if (p.k === 'floor') S.ground[p.i] = 1; else S.struct[p.i] = p.ty; S.rev++;
-  if (isMark(p.lv, p.i)) s.mark = null; fpBuild(s.b, s.b2); clearFeet(t, p); sfx.place(); events.push({ type: 'place', tool: p.ty, x: p.i % N, y: (p.i / N) | 0, lv: p.lv }); siteMile(c, p);
+function siteHit(c, t, p) { // your hammer lands
+  const s = state; if (!p || (p !== c.placed && !c.loose.includes(p))) return; p.hits++; p.wob = 0.14; tone(150 + p.hits * 50, 0.07, 'square', 0.18); noise(0.06, 0.16, 1800); woodChips(c, p); if (p.hits < HAUL[p.k].hits) return;
+  nailed(c, p); fpBuild(s.b, s.b2); clearFeet(t, p); sfx.place(); siteMile(c, p);
 }
 function clearFeet(t, p) { // nobody gets walled in: step back from the new piece to the nearest clear spot
   if (!fpBlocked(t.x, t.z, t.lv)) return; for (let r = 0.1; r < 1.8; r += 0.1) for (let k = 0; k < 16; k++) { const a = Math.atan2(t.z - p.z, t.x - p.x) + ((k & 1) ? 1 : -1) * ((k + 1) >> 1) * Math.PI / 8, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r; if (!fpBlocked(x, z, t.lv)) { t.x = x; t.z = z; return; } }
@@ -337,7 +363,7 @@ function clearFeet(t, p) { // nobody gets walled in: step back from the new piec
 function siteMile(c, p) { // what a finished piece leads to: a word when a kind is done, the way up, the roof
   siteFresh(c); const s = state, J = c.jobs[p.lv], O = c.jobs[1 - p.lv];
   if (!shellLeft(c)) { if (!s.roof && (analyze(s.b).anyRooms || analyze(s.b2).anyRooms)) { c.askRoof = 0.5; toast('Xong phần khung! Giờ chọn mái cho căn nhà'); } return; }
-  if (J.shell && !J[p.k].size) { toast({ floor: 'Đã lát xong sàn', wall: 'Đã dựng xong tường', open: 'Đã lắp xong cửa' }[p.k]); sfx.tick(); }
+  if (J.shell && !J[p.k].size && !J.loose[p.k]) { toast({ floor: 'Đã lát xong sàn', wall: 'Đã dựng xong tường', open: 'Đã lắp xong cửa' }[p.k]); sfx.tick(); }
   else if (!J.shell && !p.lv && O.shell) { toast(stairsAt() ? 'Tầng 1 xong khung. Lên cầu thang xây tầng 2 nhé' : 'Lắp cầu thang để lên tầng 2'); s.msgT = 4; sfx.done(); }
 }
 function sitePut(c, t) { // the piece flies from your hands to its spot
@@ -347,9 +373,7 @@ function sitePut(c, t) { // the piece flies from your hands to its spot
   c.fly = { mesh, P0, P1, P2, u: 0, dur: 0.3, s0: 0.35, lv: t.lv, i: q.i, v: q.v }; c.hand = null; siteHold(c); t.reach = 1; sfx.tick();
 }
 function flyLand(c) {
-  const f = c.fly, s = state, S = f.lv ? s.b2 : s.b, { t, r, tail } = f.v; c.fly = null; FP.scene.remove(f.mesh); S.obj[f.i] = tail >= 0 ? { t, r, tail } : { t, r }; if (tail >= 0) S.obj[tail] = { t, r, head: f.i }; S.rev++;
-  if (isMark(f.lv, f.i)) s.mark = null; fpBuild(s.b, s.b2); if (s.tour) clearFeet(s.tour, { x: f.P2.x, z: f.P2.z }); sfx.place(); events.push({ type: 'place', tool: t, x: f.i % N, y: (f.i / N) | 0, lv: f.lv });
-  if (t === 'stairs' && c.deck) toast('Có cầu thang rồi, lên tầng 2 thôi');
+  const f = c.fly, s = state; c.fly = null; FP.scene.remove(f.mesh); putPiece(c, f.lv, f.i, f.v); fpBuild(s.b, s.b2); if (s.tour) clearFeet(s.tour, { x: f.P2.x, z: f.P2.z }); sfx.place();
 }
 function siteRemovable(c, t) { // what the small remove button would take away: the wall, door or piece you look at
   c.rm = null; if (t.rest || c.placed || (c.hand && c.hand.k !== 'paint')) return; const s = state, S = t.lv ? s.b2 : s.b, k = Math.cos(t.pitch), i = aimedTile(t), q = bestOf(t, new Map([...c.jobs[t.lv].stuck].map(v => [v, 1])), 0);
@@ -395,21 +419,23 @@ function siteUpdate(dt, click) {
   if (s.roofAsk) { const k = ROOFS.findIndex((_, i) => pressed('Digit' + (i + 1))); if (k >= 0) siteRoof(ROOFS[k].k); else if (pressed('Enter')) siteRoof(roofStyle); return; }
   if (s.handAsk) { if (pressed('Enter')) { s.handAsk = false; leaveSite(); submit(false); } else if (pressed('Escape') || pressed('KeyB')) s.handAsk = false; return; }
   if (s.planOpen) { learnUpdate(c); if (pressed('KeyB') || pressed('Escape') || pressed('Enter')) s.planOpen = false; if (pressed('Tab')) s.planLv ^= 1; if (pressed('KeyN')) s.pin = !s.pin; if (pressed('KeyT') && s.mode !== 'orders') openDraft(); return; }
+  if (s.crewOpen) { crewKeys(); return; }
   if (pressed('KeyP') || pressed('Escape')) { unlock(); scene = 'pause'; return; }
+  c.age += dt; if (c.learn < 0 && !t.show) { if (pressed('KeyG') || (!purse.seen.crew && s.mode !== 'free' && c.age > 0.6 && c.age < 1 && workLeft(c) && purse.money >= crewPrice(s, 'carry', false))) { s.crewOpen = true; unlock(); sfx.tick(); return; } if (pressed('KeyH')) crewRest(); }
   if (t.show > 0) { t.show = Math.max(0, t.show - dt * (click || pressed('KeyE') ? 9 : 1)); const u = clamp((2.7 - t.show - 0.5) / 1.1, 0, 1); c.drop = (1 - u) * (1 - u) * (1 - u); if (u >= 1 && !c.landed) { c.landed = true; tone(110, 0.2, 'triangle', 0.3); noise(0.15, 0.2, 500); } if (t.show <= 0) { c.drop = 0; toast('Có mái rồi! ' + (siteLeft(c) ? 'Giờ bày đồ vào nhà' : '')); } fpTops(c.drop); return; }
   if (pressed('KeyB')) { s.planOpen = true; s.planLv = t.lv; unlock(); sfx.tick(); return; }
   if (pressed('KeyN')) { s.pin = !s.pin; sfx.tick(); } if (pressed('KeyT') && s.mode !== 'orders') { openDraft(); return; } if (pressed('KeyV')) { leaveSite(); s.preview = true; s.lvl = 0; s.spin = 0; return; }
-  if (pressed('Enter') && s.mode !== 'free') { siteSubmit(); return; }
-  if (s.mode !== 'free' && c.learn < 0) { s.timeLeft -= dt; if (s.timeLeft <= 0) { s.timeLeft = 0; leaveSite(); submit(true); return; } wishUpdate(dt); } // the clock runs only while you build
+  if (pressed('Enter') && !noClient(s)) { siteSubmit(); return; }
+  if (!noClient(s) && c.learn < 0) { s.timeLeft -= dt; if (s.timeLeft <= 0) { s.timeLeft = 0; leaveSite(); submit(true); return; } wishUpdate(dt); } // the clock runs only while you build
   if (pressed('Space') && !t.rest && t.jy === 0) t.vy = 3.4; if (pressed('KeyX')) sitePull(t); if (pressed('KeyQ') && c.hand) { c.hand = null; siteHold(c); sfx.undo(); }
   if (pressed('KeyR') && c.hand && c.hand.k === 'obj') { c.hand.r = ((c.target ? c.target.v.r : c.hand.r) + 1) & 3; c.hand.turned = true; sfx.tick(); } if (pressed('KeyC') && c.hand && c.hand.k === 'paint') { cyclePaint(); siteHold(c); }
   if (pressed('KeyL')) { s.night = !s.night; sfx.tick(); } s.nightK += clamp((s.night ? 1 : 0) - s.nightK, -dt / 1.2, dt / 1.2);
   const P = sitePicks(); if (P) P.forEach((p, i) => { if (pressed(p.k === '>' ? 'Digit0' : 'Digit' + (i + 1))) sitePick(p.k); });
-  tourUpdate(dt); craftUpdate(dt, t); learnUpdate(c);
+  tourUpdate(dt); crewUpdate(dt, t, c); craftUpdate(dt, t); learnUpdate(c);
   const locked = document.pointerLockElement === canvas, press = ['KeyE', 'KeyF', 'Act'].some(pressed) || (click && (locked || FP.noLock)), hold = down.has('KeyE') || down.has('KeyF') || down.has('Act') || (mouse.down && locked); siteDo(t, press, hold);
-  if (s.mode !== 'free') { const ck = checklist(s.b, s.b2, s.order); if (s.ck && ck.some((l, i) => l.ok && s.ck[i] && !s.ck[i].ok)) { sfx.tick(); if (s.msgT <= 0) toast('Một yêu cầu đã đạt'); } s.ck = ck; }
+  if (!noClient(s)) { const ck = checklist(s.b, s.b2, s.order); if (s.ck && ck.some((l, i) => l.ok && s.ck[i] && !s.ck[i].ok)) { sfx.tick(); if (s.msgT <= 0) toast('Một yêu cầu đã đạt'); } s.ck = ck; }
 }
 document.addEventListener('pointerlockchange', () => { // Esc frees the pointer before the page hears the key: take it as a pause
-  if (document.pointerLockElement) { FP.noLock = false; return; } if (FP.unlocking) { FP.unlocking = false; return; } if (scene === 'play' && state.tour && state.tour.craft && !state.planOpen && !state.roofAsk && !state.handAsk) scene = 'pause';
+  if (document.pointerLockElement) { FP.noLock = false; return; } if (FP.unlocking) { FP.unlocking = false; return; } if (scene === 'play' && state.tour && state.tour.craft && !state.planOpen && !state.roofAsk && !state.handAsk && !state.crewOpen) scene = 'pause';
 });
 document.addEventListener('pointerlockerror', () => { FP.noLock = true; });

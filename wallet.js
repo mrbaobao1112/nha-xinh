@@ -14,17 +14,17 @@ const feeOf = i => tune['fee' + (i + 1)], repFor = i => tune['rep' + (i + 1)], d
 const round5 = v => Math.round(v / 5) * 5;
 
 // ---- The wallet, saved on its own so that no game slot can take it along ------------------------------------------------
-// { v, money, rep, done: [jobs finished once], seen: { wallet, big }, hold: { order, amount } or null }
-// hold is the deposit of the job in hand. Keys this version does not know (workers, land) are kept as they are.
+// { v, money, rep, done: [jobs finished once], seen: { wallet, big, crew }, hold: { order, amount } or null, land: 0 to 3 }
+// hold is the deposit of the job in hand. Keys this version does not know are kept as they are.
 const PURSE_KEY = 'nhaxinh.wallet';
 let purse = null;
 function readPurse() {
   const d = store(PURSE_KEY); if (!d || d.v !== 1 || !isInt(d.money, 0, 1e9) || !isInt(d.rep, 0, 1e7)) return null;
   const h = d.hold, ok = h && isInt(h.order, 0, ORDERS.length - 1) && isInt(h.amount, 0, 1e9);
-  return { ...d, done: ORDERS.map((_, i) => Array.isArray(d.done) && d.done[i] === true), seen: d.seen && typeof d.seen === 'object' ? d.seen : {}, hold: ok ? { order: h.order, amount: h.amount } : null };
+  return { ...d, done: ORDERS.map((_, i) => Array.isArray(d.done) && d.done[i] === true), seen: d.seen && typeof d.seen === 'object' ? d.seen : {}, hold: ok ? { order: h.order, amount: h.amount } : null, land: isInt(d.land, 0, 3) ? d.land : 0 };
 }
 function loadPurse() { // a player from before the wallet brings the stars along as a good name
-  purse = readPurse() || purse || { v: 1, money: 0, rep: readBest().reduce((a, b) => a + b, 0), done: ORDERS.map(() => false), seen: {}, hold: null };
+  purse = readPurse() || purse || { v: 1, money: 0, rep: readBest().reduce((a, b) => a + b, 0), done: ORDERS.map(() => false), seen: {}, hold: null, land: 0 };
 }
 const keepPurse = () => store(PURSE_KEY, purse);
 function minePurse(saved) { // on every way back to the title: a deposit whose job is nowhere to be found comes back whole
@@ -40,8 +40,8 @@ function payDeposit(i) { const a = depositOf(i); if (a) { purse.money -= a; purs
 const wageOf = i => round5(feeOf(i) * (purse.done[i] ? tune.pay_again : 1)); // the plain wage the board promises today
 function settle(s, g) { // the client has given g.stars: pays the wage, settles the deposit, and returns the accounts to show
   const run = !!s.run, i = s.order, again = !run && purse.done[i], k = again ? tune.pay_again : 1, base = run ? round5(GUEST.job.cost * tune.guest_pay) : feeOf(i), rows = [], add = (label, v) => { if (v) rows.push({ label, v }); };
-  const hold = !run && purse.hold && purse.hold.order === i ? purse.hold.amount : 0, start = purse.money + hold, rep0 = purse.rep;
-  if (hold) add('Đặt cọc', -hold);
+  const hold = !run && purse.hold && purse.hold.order === i ? purse.hold.amount : 0, start = purse.money + hold + s.crewPaid, rep0 = purse.rep;
+  if (hold) add('Đặt cọc', -hold); add('Thuê thợ', -s.crewPaid);
   if (g.stars >= 1) {
     add(again ? `Tiền công (làm lại, còn ${Math.round(k * 100)}%)` : 'Tiền công', round5(base * k));
     add(`Thưởng ${g.stars} sao`, round5(base * k * tune.pay_star * (g.stars - 1)));

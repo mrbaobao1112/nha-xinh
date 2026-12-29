@@ -353,9 +353,11 @@ const fl = (a, b) => { const X = x + a, Y = y + b, k = Y * N + X; return X >= 0 
 
   // ---- Marks that follow the pointer: drawn over the finished picture, so it never has to start again -------
   let ovSig = '', ring, tileM, ghostM, hoverM;
+  let plotM = null; // the edge of your own land
   function marks(v) {
-    const s = JSON.stringify([v.cursor, v.ghost, v.hover, v.sel, v.lvl, v.cam]); if (s === ovSig) return; ovSig = s; dirty = true; for (const o of [ring, tileM, ghostM, hoverM]) if (o) { over.remove(o); if (o.userData.own) o.geometry.dispose(); } ring = tileM = ghostM = hoverM = null; const y0 = v.lvl * STOREY + 0.1, S = v.lvl ? v.b2 : v.b;
+    const s = JSON.stringify([v.cursor, v.ghost, v.hover, v.sel, v.lvl, v.cam, v.plot]); if (s === ovSig) return; ovSig = s; dirty = true; for (const o of [ring, tileM, ghostM, hoverM, plotM]) if (o) { over.remove(o); if (o.userData.own) o.geometry.dispose(); } ring = tileM = ghostM = hoverM = plotM = null; const y0 = v.lvl * STOREY + 0.1, S = v.lvl ? v.b2 : v.b;
     const frame = (x0, z0, x1, z1, col) => { const q = new Shape(), t = 0.07; q.box('#fff', x0, 0, z0, x1, 0.03, z0 + t, 0.014).box('#fff', x0, 0, z1 - t, x1, 0.03, z1, 0.014).box('#fff', x0, 0, z0, x0 + t, 0.03, z1, 0.014).box('#fff', x1 - t, 0, z0, x1, 0.03, z1, 0.014); const m = new T.Mesh(q.geo(), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthTest: false })); m.position.y = y0; m.userData.own = true; over.add(m); return m; };
+    if (v.plot && !v.full) plotM = frame(v.plot[0], v.plot[0], v.plot[1], v.plot[1], '#fffaf2');
     if (v.sel) { const [a, bad] = v.sel, ob = S.obj[a]; if (ob) { const j = ob.tail === undefined ? a : ob.tail, x = [a % N, j % N], z = [(a / N) | 0, (j / N) | 0]; ring = frame(Math.min(...x) - 0.04, Math.min(...z) - 0.04, Math.max(...x) + 1.04, Math.max(...z) + 1.04, bad ? '#e2543f' : '#ff9a3c'); } }
     if (v.cursor) tileM = frame(v.cursor.x + 0.02, v.cursor.y + 0.02, v.cursor.x + 0.98, v.cursor.y + 0.98, v.cursor.bad ? '#e2543f' : '#ffc34a');
     if (v.ghost) {
